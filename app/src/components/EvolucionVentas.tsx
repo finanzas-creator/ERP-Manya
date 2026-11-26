@@ -1,11 +1,14 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { mesLargo, usd } from '../lib/formato'
+import { mesLargo, rangoPeriodo, usd } from '../lib/formato'
 import { Card } from './ui'
 
-/** Venta neta de cada mes (R-04), toda la historia. Clic en una barra = ver ese mes. */
-export default function EvolucionVentas({ meses, mes, onMes }:
-  { meses: { periodo: string | null; ventas_usd: number | null }[] | undefined; mes: string; onMes: (m: string) => void }) {
+/** Venta neta de cada mes (R-04), toda la historia. Resalta los meses del periodo elegido;
+ *  clic en una barra = ver ese mes. */
+export default function EvolucionVentas({ meses, periodo, onMes }:
+  { meses: { periodo: string | null; ventas_usd: number | null }[] | undefined; periodo: string; onMes: (m: string) => void }) {
   if (!meses?.length) return null
+  const rango = rangoPeriodo(periodo)
+  const resaltado = (p: string) => !!rango && p >= rango.desde && p <= rango.hasta
   const filas = meses.map((m) => ({ periodo: m.periodo!, ventas: m.ventas_usd ?? 0 }))
   return (
     <Card titulo="Evolución de ventas · venta neta mensual" className="mb-4">
@@ -18,7 +21,7 @@ export default function EvolucionVentas({ meses, mes, onMes }:
             <Tooltip formatter={(v: number) => [usd(v), 'Venta neta']} labelFormatter={(p: string) => mesLargo(p)} cursor={{ fill: 'var(--surface-2)' }}
               contentStyle={{ background: 'var(--surface-1)', border: '1px solid var(--line)', borderRadius: 8, color: 'var(--text-1)' }} />
             <Bar dataKey="ventas" radius={[3, 3, 0, 0]} className="cursor-pointer">
-              {filas.map((f) => <Cell key={f.periodo} fill={f.periodo === mes ? 'var(--series-1)' : 'var(--series-3)'} />)}
+              {filas.map((f) => <Cell key={f.periodo} fill={resaltado(f.periodo) ? 'var(--series-1)' : 'var(--series-3)'} />)}
             </Bar>
           </BarChart>
         </ResponsiveContainer>

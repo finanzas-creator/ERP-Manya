@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ok, supabase } from '../lib/supabase'
-import { dinero, fecha, finDeMes, hoyISO, mesActual, pct } from '../lib/formato'
+import { ok, patronBusqueda, supabase, todasLasFilas } from '../lib/supabase'
+import { dinero, fecha, hoyISO, mesActual, pct, rangoPeriodo } from '../lib/formato'
+import { useBusqueda } from '../lib/busqueda'
 import { useEmpresas } from '../lib/catalogos'
 import { subirArchivo, verArchivo } from '../lib/archivos'
-import { Boton, Campo, Card, Estado, Input, MensajeError, Modal, Nota, Panel, Renglon, Select, SelectorMes, Tabla, Titulo } from '../components/ui'
+import { Boton, Campo, Card, Estado, Input, MensajeError, Modal, Nota, Panel, Renglon, Select, SelectorPeriodo, Tabla, Titulo } from '../components/ui'
 import { PagoModal } from '../components/Pago'
 import { AnularModal } from '../components/Anular'
 import { DevolucionModal, Operaciones } from '../components/Operaciones'
@@ -19,21 +20,29 @@ const TIPOS: Record<string, string> = { factura: 'Factura', boleta: 'Boleta', re
 /** Todos los comprobantes de las dos empresas, con su estado y sus documentos (R-20 a R-28, R-39). */
 export default function Facturacion() {
   const { data: empresas } = useEmpresas()
-  const [mes, setMes] = useState(mesActual())
+  const [periodo, setPeriodo] = useState(mesActual())
   const [todos, setTodos] = useState(false)
   const [empresa, setEmpresa] = useState('')
   const [estado, setEstado] = useState('')
   const [texto, setTexto] = useState('')
   const [abierto, setAbierto] = useState<string | null>(null)
+  // Con texto, la búsqueda recorre toda la historia (o todos los pendientes), no solo el periodo.
+  const busqueda = useBusqueda(texto)
+  const rango = todos || busqueda ? null : rangoPeriodo(periodo)
   const { data } = useQuery({
-    queryKey: ['facturacion', todos ? 'todos' : mes],
-    queryFn: async () => {
-      let q = supabase.from('v_facturacion').select('*').order('fecha_emision', { ascending: false }).order('serie_numero', { ascending: false })
-      q = todos ? q.in('estado', ['por_cobrar', 'vencida']) : q.gte('fecha_emision', mes).lte('fecha_emision', finDeMes(mes))
-      return ok(await q)
-    },
+    queryKey: ['facturacion', todos ? 'todos' : periodo, busqueda],
+    queryFn: () => todasLasFilas((desde, hasta) => {
+      let q = supabase.from('v_facturacion').select('*')
+      if (todos) q = q.in('estado', ['por_cobrar', 'vencida'])
+      if (rango) q = q.gte('fecha_emision', rango.desde).lte('fecha_emision', rango.hasta)
+      if (busqueda) {
+        const p = patronBusqueda(busqueda)
+        q = q.or(`serie_numero.ilike.${p},cliente.ilike.${p},cliente_ruc.ilike.${p}`)
+      }
+      return q.order('fecha_emision', { ascending: false }).order('serie_numero', { ascending: false }).order('id').range(desde, hasta)
+    }),
   })
-  const t = texto.toLowerCase()
+  const t = texto.trim().toLowerCase()
   const filas = data?.filter((c) => (!empresa || String(c.empresa_id) === empresa) && (!estado || c.estado === estado)
     && (!t || `${c.serie_numero} ${c.cliente} ${c.cliente_ruc}`.toLowerCase().includes(t)))
   const contar = (e: string) => data?.filter((c) => (!empresa || String(c.empresa_id) === empresa) && c.estado === e).length ?? 0
@@ -41,8 +50,8 @@ export default function Facturacion() {
   return (
     <>
       <Titulo accion={<div className="flex items-center gap-2">
-        {!todos && <SelectorMes mes={mes} onCambio={setMes} />}
-        <Boton variante={todos ? 'primario' : 'normal'} onClick={() => setTodos(!todos)}>{todos ? 'Ver por mes' : 'Pendientes de cobro'}</Boton>
+        {!todos && <SelectorPeriodo periodo={periodo} onCambio={setPeriodo} />}
+        <Boton variante={todos ? 'primario' : 'normal'} onClick={() => setTodos(!todos)}>{todos ? 'Ver por periodo' : 'Pendientes de cobro'}</Boton>
       </div>}>Facturación</Titulo>
       <EnSheet que="Los comprobantes y los pagos" plural />
 
@@ -58,7 +67,7 @@ export default function Facturacion() {
         <Input placeholder="Buscar serie, cliente o RUC…" value={texto} onChange={(e) => setTexto(e.target.value)} className="min-w-0 flex-1 sm:max-w-xs" />
       </div>
 
-      <Card titulo={`${filas?.length ?? 0} comprobantes`}>
+      <Card titulo={<>{filas?.length ?? 0} comprobantes{busqueda && <span className="font-normal text-t3"> · «{busqueda}» en {todos ? 'los pendientes' : 'toda la historia'}</span>}</>}>
         <Tabla filas={filas} clave={(c) => c.id!} onFila={(c) => setAbierto(c.id!)} vacio="No hay comprobantes con estos filtros" columnas={[
           { titulo: 'Comprobante', celda: (c) => <><div className="whitespace-nowrap font-medium">{c.serie_numero ?? 'Comanda'}</div><div className="text-xs text-t3">{c.empresa} · {TIPOS[c.tipo!]}</div></> },
           { titulo: 'Cliente', celda: (c) => <><div>{c.cliente}</div>{c.cliente_ruc && <div className="text-xs text-t3">RUC {c.cliente_ruc}</div>}</> },

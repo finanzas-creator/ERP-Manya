@@ -62,7 +62,8 @@ function Todos() {
   })
   const t = texto.toLowerCase()
   const filas = data?.filter((c) => (!t || `${c.razon_social} ${c.marcas ?? ''} ${c.ruc ?? ''}`.toLowerCase().includes(t))
-    && (!soloActivos || (c.servicios_activos ?? 0) > 0 || (c.por_cobrar_usd ?? 0) > 0))
+    // Al buscar se miran todos los clientes, aunque no tengan servicios activos ni deuda.
+    && (!soloActivos || !!t || (c.servicios_activos ?? 0) > 0 || (c.por_cobrar_usd ?? 0) > 0))
     .sort((a, b) => orden === 'nombre' ? a.razon_social!.localeCompare(b.razon_social!)
       : orden === 'ventas' ? (b.ventas_12m_usd ?? 0) - (a.ventas_12m_usd ?? 0)
       : (b.por_cobrar_usd ?? 0) - (a.por_cobrar_usd ?? 0))
@@ -74,8 +75,8 @@ function Todos() {
         <Pestanas valor={orden} onCambio={setOrden} opciones={[
           { clave: 'deuda', label: 'Por deuda' }, { clave: 'ventas', label: 'Por ventas' }, { clave: 'nombre', label: 'A–Z' }]} />
         <label className="flex items-center gap-2 text-sm text-t2">
-          <input type="checkbox" checked={soloActivos} onChange={(e) => setSoloActivos(e.target.checked)} />
-          Solo con servicios activos o deuda
+          <input type="checkbox" checked={soloActivos && !t} disabled={!!t} onChange={(e) => setSoloActivos(e.target.checked)} />
+          Solo con servicios activos o deuda{t && ' (al buscar se muestran todos)'}
         </label>
       </div>
       <Card titulo={`${filas?.length ?? 0} clientes`}>

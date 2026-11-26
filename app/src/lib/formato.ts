@@ -4,7 +4,7 @@ const penFmt = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PE
 const penEntFmt = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 0 })
 const enteroFmt = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 0 })
 const pctFmt = new Intl.NumberFormat('es-PE', { style: 'percent', maximumFractionDigits: 1 })
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic']
+export const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic']
 
 export const usd = (v: number | null | undefined) => usdFmt.format(v ?? 0)
 /** Soles sin decimales, para indicadores. */
@@ -51,4 +51,20 @@ export function finDeMes(mesIso: string) {
   const [y, m] = sig.split('-').map(Number)
   const d = new Date(Date.UTC(y, m - 1, 0))
   return d.toISOString().slice(0, 10)
+}
+
+/** Periodo de las listas: un mes ('2026-11-01'), un año ('2026') o 'todo' (toda la historia). */
+export const TODO = 'todo'
+export const esAnio = (p: string) => /^\d{4}$/.test(p)
+
+/** Fechas que abarca un periodo; null = toda la historia. */
+export function rangoPeriodo(p: string): { desde: string; hasta: string } | null {
+  if (p === TODO) return null
+  if (esAnio(p)) return { desde: `${p}-01-01`, hasta: `${p}-12-31` }
+  return { desde: p, hasta: finDeMes(p) }
+}
+
+/** Mes o año anterior/siguiente del mismo tipo de periodo. */
+export function moverPeriodo(p: string, n: number) {
+  return esAnio(p) ? String(Number(p) + n) : sumarMeses(p, n)
 }

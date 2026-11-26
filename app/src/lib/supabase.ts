@@ -59,3 +59,24 @@ export function okONulo<R extends Respuesta>(r: R): R['data'] {
   if (r.error) throw new Error(mensaje(r.error))
   return r.data
 }
+
+// La API entrega como máximo 1000 filas por pedido; para "toda la historia" se piden por tramos.
+const TRAMO = 1000
+
+/** Todas las filas de una consulta, pidiéndolas por tramos. La consulta debe tener un orden único. */
+export async function todasLasFilas<T>(
+  pedir: (desde: number, hasta: number) => PromiseLike<{ data: T[] | null; error: Respuesta['error'] }>,
+): Promise<T[]> {
+  const filas: T[] = []
+  for (let desde = 0; ; desde += TRAMO) {
+    const lote = ok(await pedir(desde, desde + TRAMO - 1))
+    filas.push(...lote)
+    if (lote.length < TRAMO) return filas
+  }
+}
+
+/** Texto de búsqueda listo para un filtro ilike de la API: los caracteres que la API reserva
+ *  (coma, paréntesis, comillas) pasan a ser comodines. */
+export function patronBusqueda(texto: string) {
+  return `*${texto.replace(/[,()*%"\\]+/g, '*')}*`
+}

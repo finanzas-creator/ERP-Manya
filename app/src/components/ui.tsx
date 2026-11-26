@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { ESTADOS, type Tono } from '../lib/estados'
-import { mesLargo, sumarMeses } from '../lib/formato'
+import { esAnio, hoyISO, MESES, mesActual, moverPeriodo, TODO } from '../lib/formato'
 import { Icono } from './iconos'
 
 const TONOS: Record<Tono, string> = {
@@ -52,13 +52,53 @@ export function Kpi({ label, valor, detalle, tono, onClick }:
     : <div className="rounded-xl border border-line bg-s1 px-4 py-3">{contenido}</div>
 }
 
-/** Selector de mes ‹ mes › compartido por las pantallas que filtran por periodo. */
+// Años que ofrecen los selectores: los diez últimos y el siguiente.
+function anios() {
+  const actual = Number(hoyISO().slice(0, 4))
+  return Array.from({ length: 11 }, (_, i) => actual + 1 - i)
+}
+const selCompacto = 'w-auto py-1'
+
+/** Selector de mes ‹ mes año › compartido por las pantallas que filtran por mes: se puede
+ *  avanzar de a uno o saltar directo eligiendo el mes y el año. */
 export function SelectorMes({ mes, onCambio }: { mes: string; onCambio: (mes: string) => void }) {
+  const [y, m] = mes.split('-')
   return (
     <div className="flex items-center gap-1">
-      <Boton onClick={() => onCambio(sumarMeses(mes, -1))} aria-label="Mes anterior"><Icono nombre="izquierda" /></Boton>
-      <span className="w-24 text-center text-sm font-medium">{mesLargo(mes)}</span>
-      <Boton onClick={() => onCambio(sumarMeses(mes, 1))} aria-label="Mes siguiente"><Icono nombre="derecha" /></Boton>
+      <Boton onClick={() => onCambio(moverPeriodo(mes, -1))} aria-label="Mes anterior"><Icono nombre="izquierda" /></Boton>
+      <Select value={m} onChange={(e) => onCambio(`${y}-${e.target.value}-01`)} aria-label="Mes" className={selCompacto}>
+        {MESES.map((n, i) => <option key={n} value={String(i + 1).padStart(2, '0')}>{n}</option>)}
+      </Select>
+      <Select value={y} onChange={(e) => onCambio(`${e.target.value}-${m}-01`)} aria-label="Año" className={selCompacto}>
+        {anios().map((a) => <option key={a} value={a}>{a}</option>)}
+      </Select>
+      <Boton onClick={() => onCambio(moverPeriodo(mes, 1))} aria-label="Mes siguiente"><Icono nombre="derecha" /></Boton>
+    </div>
+  )
+}
+
+/** Periodo de las listas: un mes, un año completo o toda la historia (ver rangoPeriodo). */
+export function SelectorPeriodo({ periodo, onCambio }: { periodo: string; onCambio: (p: string) => void }) {
+  const tipo = periodo === TODO ? 'todo' : esAnio(periodo) ? 'anio' : 'mes'
+  const anioDe = periodo === TODO ? hoyISO().slice(0, 4) : periodo.slice(0, 4)
+  const elegirTipo = (t: 'mes' | 'anio' | 'todo') => onCambio(
+    t === 'todo' ? TODO
+      : t === 'anio' ? anioDe
+        : anioDe === mesActual().slice(0, 4) || periodo === TODO ? mesActual() : `${anioDe}-12-01`)
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Pestanas valor={tipo} onCambio={elegirTipo} opciones={[
+        { clave: 'mes', label: 'Mes' }, { clave: 'anio', label: 'Año' }, { clave: 'todo', label: 'Todo' }]} />
+      {tipo === 'mes' && <SelectorMes mes={periodo} onCambio={onCambio} />}
+      {tipo === 'anio' && (
+        <div className="flex items-center gap-1">
+          <Boton onClick={() => onCambio(moverPeriodo(periodo, -1))} aria-label="Año anterior"><Icono nombre="izquierda" /></Boton>
+          <Select value={periodo} onChange={(e) => onCambio(e.target.value)} aria-label="Año" className={selCompacto}>
+            {anios().map((a) => <option key={a} value={a}>{a}</option>)}
+          </Select>
+          <Boton onClick={() => onCambio(moverPeriodo(periodo, 1))} aria-label="Año siguiente"><Icono nombre="derecha" /></Boton>
+        </div>
+      )}
     </div>
   )
 }
