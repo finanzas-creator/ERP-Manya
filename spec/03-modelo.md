@@ -16,6 +16,8 @@ CATÁLOGOS (los edita el administrador)
 
 OPERACIÓN (registra tesorería)
   cliente ─< marca
+  cliente ─< razon_social (documento, nombre legal, dirección fiscal, correo)   [solo ERP, R-24]
+  comprobante ── razon_social (a quién se emitió)                              [solo ERP, R-24]
   servicio_contratado (cliente, marca, servicio, estado)
     ├─< gestion_cobranza (fecha, tipo, detalle, compromiso, próximo paso)   [por cliente]
     └─< venta (fecha_contrato, fecha_fin, periodo_servicio, moneda, monto_neto, %IGV,

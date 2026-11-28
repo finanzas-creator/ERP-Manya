@@ -42,9 +42,14 @@ begin
   exception when others then assert sqlerrm like 'R-71%', sqlerrm;
   end;
   -- lo que vive en el ERP sí se registra
-  update cliente set ruc = '20123456789', correo_facturacion = 'pagos@uno.pe' where id = '00000000-0000-0000-0000-0000000000c1';
+  insert into razon_social (id, cliente_id, numero, nombre, correo_facturacion) values
+    ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', '20123456789', 'Cliente Uno SAC', 'pagos@uno.pe');
+  update razon_social set direccion_fiscal = 'Av. Uno 1' where id = '00000000-0000-0000-0000-0000000000d1';
   get diagnostics n = row_count;
-  assert n = 1, 'R-71 datos fiscales del cliente';
+  assert n = 1, 'R-24 razones sociales del cliente';
+  update comprobante set razon_social_id = '00000000-0000-0000-0000-0000000000d1' where id = '00000000-0000-0000-0000-0000000000f1';
+  get diagnostics n = row_count;
+  assert n = 1, 'R-24 a quién se emitió el comprobante';
   update comprobante set autodetraccion_operacion = 'OP-1' where id = '00000000-0000-0000-0000-0000000000f1';
   get diagnostics n = row_count;
   assert n = 1, 'R-71 autodetracción';

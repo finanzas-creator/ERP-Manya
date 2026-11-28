@@ -11,7 +11,9 @@ begin
   -- lo que se registra solo en el ERP
   update empresa set direccion_fiscal = 'Av. Uno 123' where id = 1;
   update cuenta_bancaria set numero = '193-1', cci = '002193' where nombre = 'BCP USD';
-  update cliente set ruc = '20123456789', correo_facturacion = 'pagos@uno.pe' where id = '00000000-0000-0000-0000-0000000000c1';
+  insert into razon_social (id, cliente_id, numero, nombre, correo_facturacion) values
+    ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', '20123456789', 'Cliente Uno SAC', 'pagos@uno.pe');
+  update comprobante set razon_social_id = '00000000-0000-0000-0000-0000000000d1' where id = '00000000-0000-0000-0000-0000000000f1';
   insert into gestion_cobranza (cliente_id, fecha, tipo_id, detalle) values ('00000000-0000-0000-0000-0000000000c1', '2026-02-01', 1, 'Llamada');
   update comprobante set autodetraccion_operacion = 'OP-9' where id = '00000000-0000-0000-0000-0000000000f1';
   insert into tipo_cambio_mensual (periodo, tc, fuente) values ('2026-04-01', 3.6, 'sunat'), ('2026-05-01', 3.9, null);
@@ -30,7 +32,8 @@ begin
   assert (r ->> 'venta')::int = 4, format('R-71 resumen: %s', r);
   assert (select direccion_fiscal from empresa where id = 1) = 'Av. Uno 123', 'R-71 datos fiscales de la empresa';
   assert (select cci from cuenta_bancaria where nombre = 'BCP USD') = '002193', 'R-71 N° de cuenta y CCI';
-  assert (select ruc from cliente where id = '00000000-0000-0000-0000-0000000000c1') = '20123456789', 'R-71 RUC del cliente';
+  assert (select ruc from v_cliente where id = '00000000-0000-0000-0000-0000000000c1') = '20123456789', 'R-71 razones sociales del cliente';
+  assert (select cliente_ruc from v_facturacion where id = '00000000-0000-0000-0000-0000000000f1') = '20123456789', 'R-71 razón social del comprobante';
   assert (select count(*) from gestion_cobranza) = 1, 'R-71 gestiones de cobranza';
   assert (select autodetraccion_operacion from comprobante where id = '00000000-0000-0000-0000-0000000000f1') = 'OP-9', 'R-71 autodetracción';
   assert (select tc from tipo_cambio_mensual where periodo = '2026-04-01') = 3.6, 'R-71 TC que el sheet no tiene';

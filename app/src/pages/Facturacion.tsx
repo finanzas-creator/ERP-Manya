@@ -116,7 +116,8 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
       </div>
       <div className="text-sm">
         <Renglon label="Emisor" valor={<span className="text-right">{c.empresa}<br /><span className="text-xs text-t3">RUC {c.empresa_ruc ?? '—'}</span></span>} />
-        <Renglon label="Cliente" valor={<span className="text-right">{c.cliente}<br /><span className="text-xs text-t3">RUC {c.cliente_ruc ?? '—'}</span></span>} />
+        <Renglon label="Cliente" valor={<Link to={`/clientes/${c.cliente_id}`} className="text-right text-accent hover:underline">{c.cliente}</Link>} />
+        <Renglon label="Emitido a" valor={<EmitidoA comprobante={c} />} />
         <Renglon label="Emisión" valor={fecha(c.fecha_emision)} />
         <Renglon label="Vence" valor={fecha(c.vencimiento ?? c.fecha_limite)} />
         <Renglon label="Neto" valor={dinero(c.neto, c.moneda)} />
@@ -185,6 +186,35 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
       {accion === 'nota' && <NotaCreditoModal comprobante={c} onCerrar={() => setAccion(null)} />}
       {accion === 'anular' && <AnularModal tabla="comprobante" id={id} titulo={`Anular el registro de ${c.serie_numero ?? 'la comanda'}`} onCerrar={() => setAccion(null)} />}
     </Panel>
+  )
+}
+
+/** R-24: la razón social a la que se emitió el comprobante; si falta, se elige entre las del cliente. */
+function EmitidoA({ comprobante: c }: { comprobante: Comprobante }) {
+  const qc = useQueryClient()
+  const { puedeEditar } = useOrigenSheet()
+  const editable = puedeEditar('comprobante', 'razon_social_id') && c.estado !== 'anulado'
+  const razones = useQuery({
+    queryKey: ['razones-sociales', c.cliente_id], enabled: editable && !!c.cliente_id,
+    queryFn: async () => ok(await supabase.from('razon_social').select('id, tipo_documento, numero, nombre').eq('cliente_id', c.cliente_id!).is('anulado_en', null).order('nombre')),
+  })
+  const asignar = useMutation({
+    mutationFn: async (razonId: string) => ok(await supabase.from('comprobante').update({ razon_social_id: razonId || null }).eq('id', c.id!)),
+    onSuccess: () => qc.invalidateQueries(),
+  })
+  const actual = c.razon_social_id
+    ? <span className="text-right">{c.receptor}<br /><span className="text-xs text-t3">{c.cliente_ruc ? `RUC ${c.cliente_ruc}` : 'Sin documento'}</span></span>
+    : <span className="text-t3">Sin razón social</span>
+  if (!editable || !razones.data) return actual
+  if (!razones.data.length) return <span className="text-right text-t3">Sin razón social<br /><Link to={`/clientes/${c.cliente_id}`} className="text-xs text-accent hover:underline">Agregar en la ficha del cliente</Link></span>
+  return (
+    <span className="flex flex-col items-end gap-1">
+      <Select value={c.razon_social_id ?? ''} disabled={asignar.isPending} onChange={(e) => asignar.mutate(e.target.value)} className="max-w-64">
+        {!c.razon_social_id && <option value="">Elegir razón social…</option>}
+        {razones.data.map((r) => <option key={r.id} value={r.id}>{r.nombre}{r.numero ? ` · ${r.numero}` : ''}</option>)}
+      </Select>
+      <MensajeError error={asignar.error} />
+    </span>
   )
 }
 

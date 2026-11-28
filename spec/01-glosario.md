@@ -3,7 +3,8 @@
 | Término | Significado |
 |---|---|
 | **Empresa emisora** | Razón social de Manya que emite el comprobante: *Templates* o *Manya Media*. Para rentabilidad se ven como una sola agencia. |
-| **Cliente** | Razón social que contrata (con RUC cuando se conozca). |
+| **Cliente** | Cuenta comercial que contrata (una empresa o un grupo de empresas). Ventas, cobranza y rentabilidad son por cliente. |
+| **Razón social de facturación** | Cada empresa (con su RUC) a la que se le factura a un cliente. Un grupo puede tener varias; cada comprobante lleva la suya (R-24). |
 | **Marca** | Marca comercial de un cliente. Un cliente puede tener varias. |
 | **Categoría** | Agrupación de servicios (Performance, UX/UI, Soporte, Inbound…). |
 | **Línea de negocio** | Agrupación de categorías para ver rentabilidad macro (Performance, Proyectos, Inbound). |

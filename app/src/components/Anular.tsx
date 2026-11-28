@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ok, supabase } from '../lib/supabase'
 import { Boton, Campo, Input, MensajeError, Modal } from './ui'
 
-export type TablaAnulable = 'venta' | 'cuota' | 'comprobante' | 'pago' | 'planilla' | 'herramienta_gasto' | 'comision_pago' | 'costo_directo' | 'gestion_cobranza'
+export type TablaAnulable = 'venta' | 'cuota' | 'comprobante' | 'pago' | 'planilla' | 'herramienta_gasto' | 'comision_pago' | 'costo_directo' | 'gestion_cobranza' | 'razon_social'
 
 const EFECTO: Record<TablaAnulable, string> = {
   venta: 'La venta deja de contar en todos los cálculos.',
@@ -15,6 +15,7 @@ const EFECTO: Record<TablaAnulable, string> = {
   comision_pago: 'Deja de contar como comisión pagada y en la rentabilidad del mes.',
   costo_directo: 'Deja de restarse de la venta y de la rentabilidad.',
   gestion_cobranza: 'Sale del historial de cobranza del cliente.',
+  razon_social: 'Deja de ofrecerse para nuevos comprobantes; los ya emitidos a ella la conservan.',
 }
 
 /** Anular cualquier registro con motivo; queda en la bitácora (R-81). */
