@@ -10,6 +10,7 @@ import CrearClave from './pages/CrearClave'
 
 // Cada pantalla se descarga al abrirla: la primera carga es más liviana.
 const Resumen = lazy(() => import('./pages/Resumen'))
+const Gerencia = lazy(() => import('./pages/Gerencia'))
 const Clientes = lazy(() => import('./pages/Clientes'))
 const ClienteDetalle = lazy(() => import('./pages/ClienteDetalle'))
 const Ventas = lazy(() => import('./pages/Ventas'))
@@ -39,6 +40,7 @@ const NAV: { grupo: string; items: { a: string; label: string; icono: NombreIcon
     { a: '/pauta', label: 'Pauta', icono: 'pauta', acceso: 'opera' },
   ] },
   { grupo: 'Análisis', items: [
+    { a: '/gerencia', label: 'Gerencia', icono: 'rentabilidad', acceso: 'todos' },
     { a: '/resultados', label: 'Estado de resultados', icono: 'resultados', acceso: 'todos' },
     { a: '/rentabilidad', label: 'Rentabilidad', icono: 'rentabilidad', acceso: 'opera' },
   ] },
@@ -107,6 +109,7 @@ export default function App() {
           <Suspense fallback={<div className="py-8 text-sm text-t3">Cargando…</div>}>
             <Routes>
               <Route path="/" element={<Resumen />} />
+              <Route path="/gerencia" element={<Gerencia />} />
               <Route path="/resultados" element={<Resultados />} />
               {opera && <>
                 <Route path="/clientes" element={<Clientes />} />

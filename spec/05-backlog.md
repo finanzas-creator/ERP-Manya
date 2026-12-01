@@ -51,6 +51,7 @@ prueba y la vista previa fue validada por el dueño de producto.
 - ⬜ GP por equipo y cliente (requiere unificar equipos de planilla y contratos)
 
 ## R4 · Insights
+- ✅ Gerencia (R-66): alertas y qué hacer, agencia, equipo (R-65), líneas, clientes, cobranza por etapa (R-47) y renovaciones · ⬜ reparto del costo por equipo u horas para la rentabilidad por cliente · ⬜ correo semanal
 - ✅ Dashboard: ventas, ingresos, recurrente, facturado, cobrado, GP, margen, cartera en dos miradas, ventas por categoría, top clientes, estructura de costos; cada tarjeta muestra cómo se calcula
 - ✅ Cobros esperados 13 semanas (Cobranza), DSO y concentración top 5 (Resumen) · ✅ retención de clientes y clientes caídos (R-53, R-54) · ✅ evolución de ventas desde 2021 · ⬜ proyección que incluya renovaciones aún no registradas
 
