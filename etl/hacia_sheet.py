@@ -243,6 +243,8 @@ def cmd_confirmar():
 def cmd_rangos():
     plan = json.load(open(PLAN))
     rangos = sorted({f"'{a['hoja']}'!A{a['fila']}:AC{a['fila']}" for a in plan["asignaciones"]})
+    # Un bloque de relleno hace que la respuesta llegue como archivo y no en pantalla: no se muestran datos.
+    rangos.append("'Pagos de facturas'!A2:F3000")
     print(json.dumps(rangos, ensure_ascii=False))
 
 
