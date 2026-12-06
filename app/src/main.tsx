@@ -8,11 +8,20 @@ import './index.css'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
 
+// D-31: la copia de pruebas se publica con VITE_ENTORNO=copia y se distingue en todas las pantallas.
+const ES_COPIA = import.meta.env.VITE_ENTORNO === 'copia'
+if (ES_COPIA) document.title = 'COPIA DE PRUEBAS · Manya ERP'
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
       <BrowserRouter>
         <SesionProvider>
+          {ES_COPIA && (
+            <div className="sticky top-0 z-50 bg-critical px-4 py-1.5 text-center text-sm font-semibold text-white">
+              COPIA DE PRUEBAS — lo que registres aquí no afecta al sistema real
+            </div>
+          )}
           <App />
         </SesionProvider>
       </BrowserRouter>

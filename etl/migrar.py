@@ -12,6 +12,7 @@ sheet solo expresa por nombre (p. ej. "MM" = Manya Media, "BN" = detracción, "P
 terceros) se convierten aquí en campos explícitos; el sistema nunca vuelve a deducirlos.
 """
 import collections
+import json
 import csv
 import datetime as dt
 import os
@@ -107,14 +108,26 @@ A = Anomalias()
 
 
 # ---------------------------------------------------------------- lectura
+# R-72: fila real del sheet de cada fila leída (las vacías se saltan, así que el n de registros()
+# no es la fila real). Sirve para escribir cada registro del sistema en su misma fila del sheet.
+FILA_REAL = {}
+FILAS_SHEET = []   # (tabla, id, hoja, fila real)
+
+
 def leer(path):
     wb = openpyxl.load_workbook(path, data_only=True)
     hojas = {}
     for ws in wb.worksheets:
-        filas = [list(r) for r in ws.iter_rows(values_only=True)]
-        filas = [r for r in filas if any(v not in (None, "") for v in r)]
-        hojas[ws.title] = filas
+        filas = [(k, list(r)) for k, r in enumerate(ws.iter_rows(values_only=True), 1)]
+        filas = [(k, r) for k, r in filas if any(v not in (None, "") for v in r)]
+        hojas[ws.title] = [r for _, r in filas]
+        FILA_REAL[ws.title] = [k for k, _ in filas]
     return hojas
+
+
+def fila_real(nombre, n):
+    """Fila del sheet de la fila n que devuelve registros()."""
+    return FILA_REAL[nombre][n - 1] if nombre in FILA_REAL else n
 
 
 def registros(hojas, nombre, n_cols):
@@ -528,6 +541,7 @@ def migrar(hojas):
                 A.add("ID de contrato duplicado", "Contratos", n, r[0], "fila omitida")
                 continue
             venta_de_legacy[llave(r[0])] = vid
+            FILAS_SHEET.append(("venta", vid, "Contratos", fila_real("Contratos", n)))
             venta_info[vid] = {"pct_igv": pigv, "cliente": k[1], "fecha": f0, "naturaleza": srv_naturaleza[(k[2], k[3])]}
             filas_venta.append([vid, scid, f0.isoformat(), ffin.isoformat() if ffin else None, txt(r[7]), "USD",
                                 monto, pigv, e, p, pct, r[0], mod if mod != mod_catalogo else None])
@@ -661,6 +675,7 @@ def migrar(hojas):
             A.add("IGV de la cuota no coincide con % de la venta", "Plan de facturacion", n,
                   f"{r[0]}: {igv_sheet}", "se usa % de la venta")
         previas.append((qid, monto))
+        FILAS_SHEET.append(("cuota", qid, "Plan de facturacion", fila_real("Plan de facturacion", n)))
         filas_cuota.append((qid, vid, orden[vid], txt(r[2]) or "Cuota", monto,
                             fecha(r[9]).isoformat() if fecha(r[9]) else None, comp_de_linea.get(llave(r[0])), r[0]))
     S.copy("cuota", ["id", "venta_id", "orden", "concepto", "monto_neto", "fecha_limite", "comprobante_id",
@@ -692,6 +707,7 @@ def migrar(hojas):
             parte = monto * m / neto if neto else monto / len(cuotas)
             filas_pago.append((uid("pago", n, *([i] if i else [])), qid, f.isoformat(), cta_id[clave(b)],
                                parte, tc))
+            FILAS_SHEET.append(("pago", filas_pago[-1][0], "Pagos de facturas", fila_real("Pagos de facturas", n)))
     S.copy("pago", ["id", "cuota_id", "fecha", "cuenta_id", "monto", "tc"],
            [p for p in filas_pago if p[5] is not None])
     sin_tc = [p for p in filas_pago if p[5] is None]
@@ -780,6 +796,8 @@ def main():
             with open(os.path.join(dir_lotes, f"{i:03d}.sql"), "w") as f:
                 f.write(lote)
         print(f"{len(lotes)} lotes INSERT escritos en {dir_lotes}")
+    with open(os.path.join(carpeta, "filas_sheet.json"), "w") as f:  # R-72
+        json.dump(FILAS_SHEET, f)
     A.escribir(carpeta)
     print(f"carga.sql escrito; {len(A.filas)} anomalías registradas en {carpeta}/anomalias.md")
 

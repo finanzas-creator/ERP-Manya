@@ -67,6 +67,20 @@ Postgres: todo se envía por la Management API con `db/supabase.py` y la variabl
    lista de redirecciones apuntan a esa dirección.
 5. **Respaldos:** el plan Free no tiene respaldos diarios; pasar a Pro al usarlo a diario.
 
+## Copia de pruebas y el sistema como fuente (R-72, D-31)
+
+- **Copia:** proyecto Supabase `manya-erp-COPIA-PRUEBAS` (`qkpfsvoeullwxiaxickt`), app
+  https://manya-erp-copia.pages.dev (se compila con `VITE_ENTORNO=copia`: franja roja en todas las
+  pantallas) y el sheet "COPIA PRUEBAS – Manya.pe - Sheet Administrativo". La copia tiene
+  `datos_desde_sheet = no`: todo se registra en el sistema.
+- **Escritura al sheet espejo** (`etl/hacia_sheet.py`, con `SUPABASE_REF` del proyecto):
+  1. `planear` → toma lo encolado en `sheet_pendiente` y deja `etl/out/hacia_sheet/requests.json`.
+  2. Enviar esas peticiones con el conector de Google Sheets (`spreadsheets.batchUpdate`).
+  3. `confirmar` → guarda la fila de cada registro (`fila_sheet`) y vacía la cola.
+  4. `rangos-verificacion`, leer esas filas y `verificar <respuesta.json>`.
+- **Ida y vuelta:** `SHEET_ID=<sheet espejo> ETL_SALIDA=etl/out/copia python3 etl/sincronizar.py comparar`
+  (con los pasos de lectura de arriba) compara el sheet con el sistema sin cargar nada.
+
 ## Cambiar algo
 
 1. Editar la regla en `spec/02-reglas.md`.

@@ -34,7 +34,7 @@ import supabase  # noqa: E402
 from desde_google import hojas_de  # noqa: E402
 
 REF = os.environ.get("SUPABASE_REF", "eiygcmpsbopcgfgnxwhr")
-SHEET_ID = "1J9uiNYgqa8ptMTD9s3GSgmW1QZe_a4D2g8LQhMfENsY"
+SHEET_ID = os.environ.get("SHEET_ID", "1J9uiNYgqa8ptMTD9s3GSgmW1QZe_a4D2g8LQhMfENsY")
 CAMPOS = ["sheets.properties.title", "sheets.properties.gridProperties.rowCount", "sheets.data.startRow",
           "sheets.data.startColumn", "sheets.data.rowData.values.effectiveValue",
           "sheets.data.rowData.values.effectiveFormat.numberFormat.type"]
@@ -45,7 +45,8 @@ GRANDES = {"Contratos": ("AP", 1000, 4500), "Plan de facturacion": ("AM", 1600, 
 CHICAS = {"BD": ("AB", 14), "Ventas": ("BT", 15), "Estado de renovaciones": ("G", 300),
           "Comision de venta": ("F", 900), "Herramientas": ("I", 1519), "Pauta": ("K", 1600)}
 MARGEN = 600
-DIR_SALIDA = os.path.join(RAIZ, "etl", "out")
+# La copia de pruebas (D-31) usa su propia carpeta para no mezclarse con la actualización del original.
+DIR_SALIDA = os.environ.get("ETL_SALIDA", os.path.join(RAIZ, "etl", "out"))
 
 
 def q(sql):
@@ -158,8 +159,8 @@ def cmd_verificar(carpeta):
 def cmd_armar(carpeta):
     hojas = leer_grid(carpeta)
     tamanos = {t: max(u for _, _, u in hojas[t]["tramos"]) for t in list(GRANDES) + list(CHICAS) if t in hojas}
-    os.makedirs(os.path.join(RAIZ, "data"), exist_ok=True)
-    xlsx = os.path.join(RAIZ, "data", "sheet.xlsx")
+    xlsx = os.path.join(DIR_SALIDA, "sheet.xlsx") if "ETL_SALIDA" in os.environ else os.path.join(RAIZ, "data", "sheet.xlsx")
+    os.makedirs(os.path.dirname(xlsx), exist_ok=True)
     subprocess.run([sys.executable, os.path.join(AQUI, "desde_google.py"), carpeta, xlsx], check=True)
     subprocess.run([sys.executable, os.path.join(AQUI, "migrar.py"), xlsx, DIR_SALIDA, "--inserts", "--carga"], check=True)
     json.dump(tamanos, open(os.path.join(DIR_SALIDA, "tamanos_sheet.json"), "w"))
@@ -191,6 +192,29 @@ def cmd_cargar(revision):
     mantener_activo()
 
 
+def cmd_comparar():
+    """R-72: con el sistema como fuente, lee el sheet espejo al esquema `carga` (sin aplicar nada) y lo compara."""
+    lotes = sorted(glob.glob(os.path.join(DIR_SALIDA, "lotes", "*.sql")))
+    if not lotes:
+        sys.exit("no hay lotes: corre primero 'armar'")
+    q("select preparar_carga()")
+    for f in lotes:
+        q(open(f).read())
+    dif = q("select comparar_espejo() as d")[0]["d"]
+    n = {k: len(v) for k, v in dif.items()}
+    res = "ok" if not any(n.values()) else "error"
+    det = json.dumps({"diferencias": n, "detalle": {k: v[:20] for k, v in dif.items()}}).replace("'", "''")
+    q(f"insert into sheet_escritura (accion, resultado, detalle) values ('verificacion', '{res}', '{det}')")
+    q("drop schema if exists carga cascade")
+    if res != "ok":
+        print("EL SHEET NO COINCIDE CON EL SISTEMA:", json.dumps(n))
+        for k, v in dif.items():
+            for x in v[:10]:
+                print(" ", k, json.dumps(x, ensure_ascii=False))
+        sys.exit(1)
+    print("IDA Y VUELTA OK: el sheet dice lo mismo que el sistema (ventas, cuotas y pagos)")
+
+
 def mantener_activo():
     """Una consulta a la API pública cuenta como uso: el plan gratis pausa proyectos sin uso (7 días)."""
     try:
@@ -216,6 +240,8 @@ if __name__ == "__main__":
         cmd_armar(args[0])
     elif accion == "cargar":
         cmd_cargar(args[args.index("--revision") + 1] if "--revision" in args else "")
+    elif accion == "comparar":
+        cmd_comparar()
     elif accion == "ultima":
         cmd_ultima()
     else:

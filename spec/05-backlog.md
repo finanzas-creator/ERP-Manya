@@ -62,7 +62,7 @@ prueba y la vista previa fue validada por el dueño de producto.
 - ✅ Registrar costos de proveedor (influencers, producción) y consumo de pauta desde la venta, con su GP o control de pauta
 - ⬜ Alertas (vencimientos, renovaciones)
 - ✅ Usuarios: invitar, reenviar acceso, cambiar rol y desactivar desde la app (R-83) · ⬜ correos de acceso en español (al pasar a Supabase Pro)
-- ⬜ Invertir la fuente: el ERP registra y actualiza el sheet (cuando el negocio lo decida, D-28)
+- 🔄 Invertir la fuente (R-72, D-31, D-32): el ERP registra y escribe el sheet administrativo como espejo · ✅ escritor y verificación ida y vuelta probados en la copia · ⬜ Xero en la copia (falta la app de Xero) · ⬜ corte el lunes 14/12 tras el visto bueno del viernes 11 · ⬜ Nubefact · ⬜ cuentas por pagar a Xero (bills) · ⬜ correo al cliente desde administracion@manya.pe · ⬜ guía para la asistente
 - ✅ Mientras el sheet sea la fuente, la app no ofrece registrar lo que viene del sheet y la base lo rechaza (R-71, D-27)
 - ✅ Catálogos editables en Configuración (servicios, categorías, líneas, cuentas, personas, equipos, sub-áreas, tipos de gestión) · ⬜ plantillas de plan de pagos
 - ⬜ Tipo de recibo y forma de pago de la planilla como catálogos (hoy texto con sugerencias)
