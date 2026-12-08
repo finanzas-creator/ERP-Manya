@@ -1,0 +1,45 @@
+# Corte: lo que hay que llevar al sistema original
+
+Lista viva de todo lo que se probó en la copia (`qkpfsvoeullwxiaxickt`) y falta en el original
+(`eiygcmpsbopcgfgnxwhr`). Se marca ✅ cuando queda aplicado en el original. Orden: primero lo que es
+corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
+
+## 1. Correcciones (se pueden aplicar antes del corte)
+- ⬜ **042 · Código de venta correlativo (R-01).** En el original la carga deja el contador de códigos en
+  el número de ventas; la primera venta registrada en el sistema chocaría con un código existente.
+  `python3 db/supabase.py eiygcmpsbopcgfgnxwhr db/migrations/042_codigo_venta_correlativo.sql`.
+  Probado en la copia (8/12) y con una carga completa en local.
+
+## 2. Sistema como fuente y sheet espejo (R-72, D-31, D-32)
+- ⬜ **040 · Escritor al sheet** (`fila_sheet`, `sheet_destino`, cola `sheet_pendiente`, vistas `v_sheet_*`,
+  `comparar_espejo`). Aplicarlo con `datos_desde_sheet` todavía en *sí*: no encola nada hasta el corte.
+- ⬜ **Destinos del sheet original** en `sheet_destino` (ID del sheet administrativo original, `sheetId` de
+  Contratos, Plan de facturación y Pagos de facturas, última fila y fila modelo). En la copia se cargaron
+  a mano: hay que hacerlo con un script versionado antes del corte.
+- ⬜ **Enlazar cada registro con su fila** del sheet original (`fila_sheet`; en la copia, 19.482 filas).
+  En la copia se hizo a mano: versionarlo como script y correrlo contra el original.
+- ⬜ **Comparar ida y vuelta** (`etl/sincronizar.py comparar`) contra el sheet original: cero diferencias.
+- ⬜ **Cambiar la fuente:** `update config set datos_desde_sheet = false` (decisión del dueño de producto).
+- ⬜ **Tareas programadas:** apagar "Actualiza el ERP desde el sheet" (R-71) y crear la que escribe en el
+  sheet original (o la escritura en segundos, abajo).
+- ⬜ **Proteger las pestañas espejo** del sheet original (nadie las edita a mano, R-72).
+
+## 3. Escritura al sheet en segundos (pendiente de la cuenta de servicio de Google)
+- ⬜ Secreto `GOOGLE_SERVICE_ACCOUNT` en el original y el sheet original compartido como Editor con la
+  cuenta de servicio.
+
+## 4. Xero (R-73, D-33)
+- ⬜ **041 · Conexión con Xero** (tablas, Vault, vista).
+- ⬜ **Funciones** `xero` y `xero-callback` (`db/funciones.py`).
+- ⬜ **Secretos** `XERO_CLIENT_ID` y `XERO_CLIENT_SECRET` en el original (los mismos de la copia).
+- ⬜ Confirmar que la dirección de retorno del original está registrada en la app de Xero ("Manya APP").
+- ⬜ Desconectar Xero en la copia y conectar Templates desde el original (el plan gratis permite una
+  organización).
+- ⬜ Desde el original, lo que se escribe en Xero entra **aprobado** (en la copia, borrador "PRUEBA").
+
+## 5. App
+- ⬜ Publicar la app del original con la pantalla **Configuración → Integraciones** (`make publicar-app`).
+
+## 6. Datos de la prueba que no pasan al original
+- HOLDINGD (V-008979, factura E001-5000, pago BCP USD del 8/12) solo existe en la copia y en el sheet
+  copia (filas marcadas en amarillo).

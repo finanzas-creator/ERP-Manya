@@ -10,6 +10,7 @@ necesita leer y aprobar. El código obedece a esta spec, no al revés.
 | [03-modelo.md](03-modelo.md) | Qué se guarda y qué se calcula |
 | [04-decisiones.md](04-decisiones.md) | Decisiones tomadas y por qué |
 | [05-backlog.md](05-backlog.md) | Qué se construye y en qué orden |
+| [06-corte.md](06-corte.md) | Lo probado en la copia que falta llevar al original |
 
 ## Metodología (cómo se construye)
 
