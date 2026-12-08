@@ -1,0 +1,59 @@
+// R-74: lleva a Xero las facturas emitidas que la base dejó pendientes (xero_facturas_pendientes).
+// La llama la base cada minuto si hay pendientes (pg_cron + pg_net, D-34) con el token guardado en Vault;
+// se publica sin sesión y se protege con ese token. La base arma cada factura; aquí solo se resuelve el
+// contacto en Xero, se envía y se guarda el resultado. Nada se envía dos veces: antes de crear se busca
+// la factura por su número.
+import { acceso, responder, rpc, textoDe, xero } from '../_shared/xero.ts'
+
+type Acceso = { token: string; tenant: string }
+type Doc = { documento: number; ruc: string | null; contacto: string; sin_cuenta: string | null; factura: Record<string, unknown> }
+const comillas = (t: string) => t.replace(/"/g, '\\"')
+
+/** Contacto de Xero del receptor: por RUC (o nombre) en la memoria de la base, luego en Xero; si no existe, se crea. */
+async function contacto(a: Acceso, ruc: string | null, nombre: string) {
+  const clave = ruc ? `ruc:${ruc}` : `nombre:${nombre.trim().toLowerCase()}`
+  const guardado = await rpc('xero_contacto_buscar', { p_clave: clave })
+  if (guardado) return String(guardado)
+  const buscar = async (filtro: string) =>
+    ((await xero(`Contacts?where=${encodeURIComponent(filtro)}`, a)).Contacts as Record<string, string>[] ?? [])[0]?.ContactID
+  let id = (ruc ? await buscar(`TaxNumber=="${comillas(ruc)}"`) : undefined) ?? await buscar(`Name=="${comillas(nombre.trim())}"`)
+  if (!id) {
+    const r = await xero('Contacts', a, 'POST', { Contacts: [{ Name: nombre.trim(), ...(ruc ? { TaxNumber: ruc } : {}) }] })
+    id = (r.Contacts as Record<string, string>[])[0].ContactID
+  }
+  await rpc('xero_contacto_guardar', { p_clave: clave, p_contact: id })
+  return id
+}
+
+Deno.serve(async (req) => {
+  const token = req.headers.get('x-sync-token') ?? ''
+  if (!token || (await rpc('xero_sync_autorizado', { p_token: token })) !== true) return responder({ error: 'No autorizado' }, 401)
+  const docs = ((await rpc('xero_facturas_pendientes', { p_limite: 10 })) ?? []) as Doc[]
+  if (!docs.length) return responder({ procesados: 0 })
+
+  let a: Acceso
+  try { a = await acceso() } catch (e) {
+    for (const d of docs) await rpc('xero_documento_resultado', { p_documento: d.documento, p_ok: false, p_xero_id: null, p_numero: null, p_estado: null, p_error: (e as Error).message })
+    return responder({ error: (e as Error).message }, 502)
+  }
+  const resultado = []
+  for (const d of docs) {
+    try {
+      if (d.sin_cuenta) throw new Error(`Falta la cuenta de ingreso de Xero para: ${d.sin_cuenta} (Configuración → Integraciones).`)
+      const numero = String(d.factura.InvoiceNumber)
+      const previa = ((await xero(`Invoices?where=${encodeURIComponent(`Type=="ACCREC" AND InvoiceNumber=="${comillas(numero)}"`)}`, a))
+        .Invoices as Record<string, string>[] ?? []).find((i) => i.Status !== 'DELETED' && i.Status !== 'VOIDED')
+      const inv = previa ?? ((await xero('Invoices', a, 'POST', {
+        Invoices: [{ ...d.factura, Contact: { ContactID: await contacto(a, d.ruc, d.contacto) } }],
+      })).Invoices as Record<string, string>[])[0]
+      await rpc('xero_documento_resultado', { p_documento: d.documento, p_ok: true, p_xero_id: inv.InvoiceID,
+        p_numero: inv.InvoiceNumber, p_estado: inv.Status, p_error: null })
+      resultado.push({ documento: d.documento, xero: inv.InvoiceNumber, estado: inv.Status })
+    } catch (e) {
+      const msg = (e as Error).message || textoDe(e)
+      await rpc('xero_documento_resultado', { p_documento: d.documento, p_ok: false, p_xero_id: null, p_numero: null, p_estado: null, p_error: msg })
+      resultado.push({ documento: d.documento, error: msg })
+    }
+  }
+  return responder({ procesados: docs.length, resultado })
+})

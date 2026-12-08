@@ -42,6 +42,12 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
 - ⬜ Desconectar Xero en la copia y conectar Templates desde el original (el plan gratis permite una
   organización).
 - ⬜ Desde el original, lo que se escribe en Xero entra **aprobado** (en la copia, borrador "PRUEBA").
+- ⬜ **044 · Facturas emitidas → Xero (R-74, D-34)**, función `xero-sync` (`--sin-sesion`) y en Vault del original
+  `proyecto_url` (https://eiygcmpsbopcgfgnxwhr.supabase.co) y `xero_sync_token` (aleatorio). Aplicarla **después
+  de apagar la carga desde el sheet** (vacía las tablas que usa). Elegir la empresa (Templates) en Integraciones.
+- ⬜ `update config set xero_modo_prueba = false` en el original (facturas aprobadas con su número real).
+- ⬜ Confirmar con el contador las cuentas de ingreso de D-34 (tabla `xero_cuenta_venta`).
+- ⬜ En Xero, borrar los borradores "PRUEBA-…" creados desde la copia y archivar los contactos "PRUEBA …".
 
 ## 5. App
 - ⬜ Publicar la app del original con la pantalla **Configuración → Integraciones** (`make publicar-app`).

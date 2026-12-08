@@ -31,6 +31,9 @@ async function leer(r: Response): Promise<Json | Json[] | null> {
 }
 export const textoDe = (d: unknown) => {
   const o = (d ?? {}) as Json
+  // Xero devuelve los errores de validación dentro de Elements[].ValidationErrors[].Message
+  const validacion = ((o.Elements ?? []) as Json[]).flatMap((e) => ((e.ValidationErrors ?? []) as Json[]).map((v) => String(v.Message)))
+  if (validacion.length) return validacion.join(' · ')
   return String(o.error_description ?? o.Detail ?? o.Message ?? o.message ?? o.msg ?? o.error ?? o.Title ?? o.mensaje ?? '')
 }
 

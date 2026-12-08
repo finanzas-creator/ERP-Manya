@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DEV_AUTH, ok, supabase } from '../../lib/supabase'
-import { Boton, Card, Estado, MensajeError, Nota } from '../../components/ui'
+import { Boton, Card, Estado, MensajeError, Nota, Select, Tabla } from '../../components/ui'
 
 type Conexion = { organizacion: string; conectado_en: string; conectado_por: string | null; renovado_en: string | null
-  estado: 'activa' | 'caida'; caida_en: string | null; caida_error: string | null }
+  estado: 'activa' | 'caida'; caida_en: string | null; caida_error: string | null; empresa_id: number | null; empresa: string | null }
+type Envio = { id: number; comprobante_id: string; estado: string; xero_numero: string | null; xero_estado: string | null
+  ultimo_error: string | null; intentos: number; creado_en: string; enviado_en: string | null }
 
 const cuando = (iso: string | null) => iso
   ? new Date(iso).toLocaleString('es-PE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -37,6 +39,16 @@ export default function Integraciones() {
   const desconectar = useMutation({ mutationFn: () => funcionXero('desconectar'),
     onSuccess: () => { setAviso('Xero quedó desconectado.'); qc.invalidateQueries({ queryKey: ['xero'] }) } })
   const c = con.data
+  const empresas = useQuery({ queryKey: ['empresas'], queryFn: async () => ok(await supabase.from('empresa').select('id, nombre').order('id')) })
+  const asignar = useMutation({ mutationFn: async (id: number) => ok(await supabase.rpc('xero_asignar_empresa', { p_empresa: id })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['xero'] }) })
+  // R-74: últimos envíos de facturas a Xero
+  const envios = useQuery({ queryKey: ['xero-envios'], enabled: !!c, refetchInterval: 30000, queryFn: async () =>
+    ok(await supabase.from('xero_documento').select('*').order('id', { ascending: false }).limit(20)) as unknown as Envio[] })
+  const facturas = useQuery({ queryKey: ['xero-envios-facturas', envios.data?.map((e) => e.id).join()], enabled: !!envios.data?.length,
+    queryFn: async () => ok(await supabase.from('v_facturacion').select('id, serie_numero, cliente, total, moneda')
+      .in('id', envios.data!.map((e) => e.comprobante_id))) })
+  const factura = (id: string) => facturas.data?.find((f) => f.id === id)
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -46,6 +58,11 @@ export default function Integraciones() {
             <dt className="text-[var(--texto-2)]">Organización</dt><dd className="font-medium">{c.organizacion}</dd>
             <dt className="text-[var(--texto-2)]">Conectada por</dt><dd>{c.conectado_por ?? '—'} · {cuando(c.conectado_en)}</dd>
             <dt className="text-[var(--texto-2)]">Última renovación</dt><dd>{cuando(c.renovado_en)}</dd>
+            <dt className="text-[var(--texto-2)]">Empresa en el ERP</dt><dd>
+              <Select value={c.empresa_id ?? ''} onChange={(e) => asignar.mutate(Number(e.target.value))}>
+                <option value="">Elegir… (sin empresa no se envían facturas)</option>
+                {empresas.data?.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+              </Select></dd>
             {c.estado === 'caida' && <><dt className="text-[var(--texto-2)]">Error</dt><dd>{c.caida_error} · {cuando(c.caida_en)}</dd></>}
           </dl>
         ) : <p className="text-sm">El ERP aún no está conectado a Xero. Al conectar, entras con tu usuario de Xero y eliges la organización.</p>}
@@ -58,8 +75,18 @@ export default function Integraciones() {
         </div>
         {aviso && <div className="mt-3"><Nota>{aviso}</Nota></div>}
         {errorVuelta && !c && <div className="mt-3"><MensajeError error={new Error(errorVuelta)} /></div>}
-        <MensajeError error={conectar.error ?? probar.error ?? desconectar.error} />
+        <MensajeError error={conectar.error ?? probar.error ?? desconectar.error ?? asignar.error} />
       </Card>
+      {c && <Card titulo="Facturas enviadas a Xero">
+        <Tabla compacta filas={envios.data ?? []} clave={(e) => String(e.id)} vacio="Aún no se ha enviado ninguna factura"
+          columnas={[
+            { titulo: 'Factura', celda: (e) => factura(e.comprobante_id)?.serie_numero ?? '…' },
+            { titulo: 'Cliente', celda: (e) => factura(e.comprobante_id)?.cliente ?? '' },
+            { titulo: 'En Xero', celda: (e) => e.estado === 'enviado' ? `${e.xero_numero} · ${e.xero_estado === 'DRAFT' ? 'borrador' : 'aprobada'}`
+              : e.estado === 'pendiente' ? 'pendiente' : `error: ${e.ultimo_error ?? ''}` },
+            { titulo: 'Cuándo', celda: (e) => cuando(e.enviado_en ?? e.creado_en) },
+          ]} />
+      </Card>}
     </div>
   )
 }
