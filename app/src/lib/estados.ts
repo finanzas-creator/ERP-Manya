@@ -19,6 +19,9 @@ export const ESTADOS: Record<string, { label: string; tono: Tono }> = {
   vigente: { label: 'Vigente', tono: 'good' },
   por_vencer: { label: 'Por vencer', tono: 'warning' },
   caida: { label: 'Caída', tono: 'neutral' },
+  // conexión con Xero (R-73)
+  xero_activa: { label: 'Conectado', tono: 'good' },
+  xero_caida: { label: 'Conexión caída', tono: 'critical' },
   // comprobante (R-27, R-81)
   sin_efecto: { label: 'Sin efecto (NC)', tono: 'neutral' },
   anulado: { label: 'Anulado', tono: 'neutral' },

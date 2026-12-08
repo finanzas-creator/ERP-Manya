@@ -81,6 +81,12 @@ Postgres: todo se envía por la Management API con `db/supabase.py` y la variabl
 - **Ida y vuelta:** `SHEET_ID=<sheet espejo> ETL_SALIDA=etl/out/copia python3 etl/sincronizar.py comparar`
   (con los pasos de lectura de arriba) compara el sheet con el sistema sin cargar nada.
 
+- **Xero (R-73, D-33):** funciones `supabase/functions/xero` (conectar, probar, desconectar; solo Administrador)
+  y `xero-callback` (retorno de Xero, sin sesión: la protege el `state` de un solo uso). Se publican con
+  `python3 db/funciones.py <ref> xero` y `python3 db/funciones.py <ref> xero-callback --sin-sesion`. Necesitan los
+  secretos `XERO_CLIENT_ID` y `XERO_CLIENT_SECRET` (Edge Functions → Secrets); `XERO_SCOPES` opcional cambia los
+  permisos pedidos. La app conecta en Configuración → Integraciones.
+
 ## Cambiar algo
 
 1. Editar la regla en `spec/02-reglas.md`.
