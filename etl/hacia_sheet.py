@@ -21,7 +21,8 @@ repositorio), igual que la lectura (etl/sincronizar.py). Pasos:
 Solo se escriben las columnas que antes se digitaban. Las fórmulas de cada fila se copian de la fila modelo
 (sheet_destino.fila_modelo) y las de columna completa (ArrayFormula) no se tocan. En una fila que ya existía
 no se reescriben el ID del contrato (fecha, marca, servicio) ni los nombres (razón social, partner, equipo):
-así las fórmulas del sheet siguen enlazando.
+así las fórmulas del sheet siguen enlazando. Un registro nuevo ocupa la primera fila libre (la de un
+registro anulado, ya vaciada) y toma el formato de la fila modelo; si no hay libres, va al final.
 """
 import datetime as dt
 import json
@@ -143,6 +144,11 @@ def cmd_planear():
             os.remove(PLAN)
         return
     ultima = {h: d["ultima_fila"] for h, d in destino.items()}
+    # R-72: filas libres (vaciadas por una anulación) entre la fila modelo y la última; se ocupan primero
+    libres = {h: [] for h in destino}
+    for r in q("""select d.hoja, g.fila from sheet_destino d cross join generate_series(d.fila_modelo + 1, d.ultima_fila) g(fila)
+                  where not exists (select 1 from fila_sheet f where f.hoja = d.hoja and f.fila = g.fila) order by 1, 2"""):
+        libres[r["hoja"]].append(r["fila"])
     requests, asign, sin_cambio, avisos = [], [], [], []
     codigos_venta = {r["codigo_legacy"].casefold() for r in q("select codigo_legacy from venta where codigo_legacy is not null")}
     for tabla in ("venta", "cuota", "pago"):
@@ -163,8 +169,16 @@ def cmd_planear():
                 avisos.append(f"venta {rid}: el ID '{r['codigo']}' ya existe en el sheet; no se escribe (revisar)")
                 continue
             if nueva:
-                ultima[hoja] += 1
-                fila = ultima[hoja]
+                if libres[hoja]:
+                    fila = libres[hoja].pop(0)
+                else:
+                    ultima[hoja] += 1
+                    fila = ultima[hoja]
+                # R-72: la fila nueva toma el formato de la fila modelo (fechas, números, listas)
+                requests.append({"copyPaste": {
+                    "source": {"sheetId": d["sheet_id"], "startRowIndex": d["fila_modelo"] - 1, "endRowIndex": d["fila_modelo"]},
+                    "destination": {"sheetId": d["sheet_id"], "startRowIndex": fila - 1, "endRowIndex": fila},
+                    "pasteType": "PASTE_FORMAT"}})
             for k in NUMERICOS & r.keys():
                 if r[k] is not None:
                     r[k] = float(r[k])
@@ -212,7 +226,10 @@ def cmd_confirmar():
     plan = json.load(open(PLAN))
     sql = ["begin;", "set local manya.escritor_sheet = 'si';"]
     for a in plan["asignaciones"]:
-        if a["nueva"]:
+        if a["anulado"]:
+            # R-72: la fila ya quedó vacía en el sheet; se libera para el siguiente registro
+            sql.append(f"delete from fila_sheet where tabla = {lit(a['tabla'])} and registro_id = {lit(a['id'])};")
+        elif a["nueva"]:
             sql.append(f"insert into fila_sheet (tabla, registro_id, hoja, fila, escrito_en) values "
                        f"({lit(a['tabla'])}, {lit(a['id'])}, {lit(a['hoja'])}, {a['fila']}, now());")
         else:

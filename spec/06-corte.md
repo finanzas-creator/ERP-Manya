@@ -10,6 +10,12 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
   `python3 db/supabase.py eiygcmpsbopcgfgnxwhr db/migrations/042_codigo_venta_correlativo.sql`.
   Probado en la copia (8/12) y con una carga completa en local.
 
+- ⬜ **043 · Una venta con cobros no se anula (R-14)** y las filas del sheet que vació una anulación quedan
+  libres para el siguiente registro. Aplicarla después de 040 (usa sus tablas).
+  En la copia se encontró una venta de prueba anulada con su pago vigente; ahora la base lo impide.
+- ✅ **Escritor al sheet** (`etl/hacia_sheet.py`, no se publica: lo corre la tarea): ocupa primero la fila libre
+  y copia el formato de la fila modelo (fechas como fecha). Vale para copia y original.
+
 ## 2. Sistema como fuente y sheet espejo (R-72, D-31, D-32)
 - ⬜ **040 · Escritor al sheet** (`fila_sheet`, `sheet_destino`, cola `sheet_pendiente`, vistas `v_sheet_*`,
   `comparar_espejo`). Aplicarlo con `datos_desde_sheet` todavía en *sí*: no encola nada hasta el corte.

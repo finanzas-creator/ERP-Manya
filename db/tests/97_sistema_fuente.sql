@@ -44,7 +44,8 @@ begin
   update venta set codigo_legacy = 'Otra - Web - 01/01/26' where id = (select id from venta where id <> v limit 1);
   assert jsonb_array_length(comparar_espejo() -> 'ventas') = 2, 'R-72 detecta una venta que falta en el sheet';
 
-  -- Anular la venta encola también su plan y sus pagos (sus filas se vacían)
+  -- Anular la venta encola también su plan y sus pagos (sus filas se vacían). R-14: primero sus pagos.
+  update pago set anulado_en = now(), anulado_motivo = 'prueba R-72' where cuota_id in (select id from cuota where venta_id = v) and anulado_en is null;
   delete from sheet_pendiente;
   perform anular('venta', v, 'prueba R-72');
   assert (select count(*) from sheet_pendiente where tabla = 'cuota') = (select count(*) from cuota where venta_id = v),
