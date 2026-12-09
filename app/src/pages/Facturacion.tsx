@@ -14,6 +14,7 @@ import type { Fila } from '../lib/db'
 import { useOrigenSheet } from '../lib/origen'
 import { EnSheet } from '../components/EnSheet'
 import { MontoDoble, PorMoneda } from '../lib/moneda'
+import { EmitirComprobante } from '../components/EmitirComprobante'
 
 type Comprobante = Fila<'v_facturacion'>
 const TIPOS: Record<string, string> = { factura: 'Factura', boleta: 'Boleta', recibo_honorarios: 'Recibo por honorarios', comanda: 'Comanda' }
@@ -72,6 +73,8 @@ export default function Facturacion() {
         <Input placeholder="Buscar serie, cliente o RUC…" value={texto} onChange={(e) => setTexto(e.target.value)} className="min-w-0 flex-1 sm:max-w-xs" />
       </div>
 
+      <PorFacturar />
+
       <Card titulo={<>{filas?.length ?? 0} comprobantes{busqueda && <span className="font-normal text-t3"> · «{busqueda}» en {todos ? 'los pendientes' : 'toda la historia'}</span>}</>}>
         <Tabla filas={filas} clave={(c) => c.id!} onFila={(c) => setAbierto(c.id!)} vacio="No hay comprobantes con estos filtros" columnas={[
           { titulo: 'Comprobante', celda: (c) => <><div className="whitespace-nowrap font-medium">{c.serie_numero ?? 'Comanda'}</div><div className="text-xs text-t3">{c.empresa} · {TIPOS[c.tipo!]}</div></> },
@@ -90,6 +93,37 @@ export default function Facturacion() {
       </Card>
       {abierto && <DetalleComprobante id={abierto} onCerrar={() => setAbierto(null)} />}
     </>
+  )
+}
+
+/** R-75: cuotas por facturar cuya fecha prevista ya llegó o llega en los próximos 30 días (p. ej. la fase final
+ *  de un proyecto): la administradora las ve aquí y las emite sin buscarlas. */
+function PorFacturar() {
+  const [emitir, setEmitir] = useState<{ cliente: string; cuota: string } | null>(null)
+  const hasta = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+  const { data } = useQuery({
+    queryKey: ['por-facturar-proximas', hasta],
+    queryFn: async () => ok(await supabase.from('v_cuota').select('id, venta_id, cliente_id, cliente, servicio, concepto, total, moneda, fecha_limite_contrato')
+      .eq('estado', 'por_facturar').lte('fecha_limite_contrato', hasta).order('fecha_limite_contrato').limit(200)),
+  })
+  if (!data?.length) return null
+  const hoy = hoyISO()
+  const dias = (f: string) => Math.round((new Date(f).getTime() - new Date(hoy).getTime()) / 86400000)
+  return (
+    <Card className="mb-4" titulo={<>Por facturar: {data.length} cuotas con fecha prevista hasta el {fecha(hasta)}</>}>
+      <Tabla filas={data} clave={(q) => q.id!} compacta columnas={[
+        { titulo: 'Cliente', celda: (q) => <Link className="hover:underline" to={`/ventas/${q.venta_id}`}>{q.cliente}</Link> },
+        { titulo: 'Servicio · cuota', celda: (q) => <>{q.servicio} <span className="text-t3">· {q.concepto}</span></> },
+        { titulo: 'Fecha prevista', celda: (q) => {
+          const d = dias(q.fecha_limite_contrato!)
+          return <><div className="whitespace-nowrap">{fecha(q.fecha_limite_contrato)}</div>
+            <div className={`text-xs ${d < 0 ? 'text-critical' : 'text-t3'}`}>{d < 0 ? `atrasada ${-d} días` : d === 0 ? 'hoy' : `en ${d} días`}</div></>
+        } },
+        { titulo: 'Total', derecha: true, celda: (q) => <MontoDoble v={q.total} moneda={q.moneda} /> },
+        { titulo: '', celda: (q) => <Boton onClick={() => setEmitir({ cliente: q.cliente_id!, cuota: q.id! })}>Emitir</Boton> },
+      ]} />
+      {emitir && <EmitirComprobante clienteId={emitir.cliente} preseleccion={[emitir.cuota]} onCerrar={() => setEmitir(null)} />}
+    </Card>
   )
 }
 

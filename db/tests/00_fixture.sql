@@ -1,6 +1,8 @@
 -- Datos sintéticos mínimos para probar reglas. Se cargan una vez en la base de pruebas.
 -- Las reglas de operación se prueban como cuando el ERP sea la fuente; R-71 (registro en el sheet) se prueba en 45.
-update config set datos_desde_sheet = false;
+-- Los datos se cargan como historia venida del sheet (algunas ventas sin equipo ni partner, R-40) y al final
+-- el sistema pasa a ser la fuente.
+update config set datos_desde_sheet = true;
 insert into empresa (nombre) values ('Templates'), ('Manya Media');
 insert into linea_negocio (nombre) values ('Performance'), ('Proyectos'), ('Inbound');
 insert into categoria (nombre, linea_id) values ('Performance', 1), ('UX/UI', 2), ('Gestión de medios', 1);
@@ -46,3 +48,4 @@ insert into planilla (periodo, persona_id, sub_area_id, moneda, costo_total) val
   ('2026-01-01', 3, 2, 'PEN', 1875),   --  500 USD Dirección (50/40/10)
   ('2026-01-01', 4, 3, 'PEN', 750);    --  200 USD overhead
 insert into herramienta_gasto (periodo, nombre, moneda, monto) values ('2026-01-01', 'SaaS', 'USD', 100);
+update config set datos_desde_sheet = false;

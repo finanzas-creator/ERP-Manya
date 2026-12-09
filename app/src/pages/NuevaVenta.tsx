@@ -48,6 +48,8 @@ function Formulario() {
         clienteId = (ok(await supabase.from('cliente').insert({ razon_social: f.clienteNuevo.trim() }).select('id').single())).id
       }
       if (!clienteId || !f.servicio || !(Number(f.monto) >= 0) || !f.plantilla) throw new Error('Completa cliente, servicio, monto y forma de pago')
+      // R-40: toda venta nueva lleva equipo y partner comercial (el % de comisión puede ser 0)
+      if (!f.equipo || !f.partner) throw new Error('Elige el equipo y el partner comercial (el % de comisión puede ser 0)')
       return ok(await supabase.rpc('registrar_venta', {
         p_cliente: clienteId, p_servicio: Number(f.servicio), p_fecha_contrato: f.fecha, p_monto_neto: Number(f.monto),
         p_plantilla: Number(f.plantilla), p_marca: f.marca || null, p_fecha_fin: f.fin || null,
@@ -110,19 +112,19 @@ function Formulario() {
               {plantillas?.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </Select>
           </Campo>
-          <Campo label="Equipo">
+          <Campo label="Equipo *">
             <Select value={f.equipo} onChange={set('equipo')}>
-              <option value="">—</option>
+              <option value="">Seleccionar…</option>
               {equipos?.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
             </Select>
           </Campo>
-          <Campo label="Partner comercial">
+          <Campo label="Partner comercial *">
             <Select value={f.partner} onChange={set('partner')}>
-              <option value="">—</option>
+              <option value="">Seleccionar…</option>
               {personas?.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </Select>
           </Campo>
-          <Campo label="% comisión"><Input type="number" step="0.5" value={f.comision} onChange={set('comision')} /></Campo>
+          <Campo label="% comisión" ayuda="Puede ser 0"><Input type="number" step="0.5" value={f.comision} onChange={set('comision')} /></Campo>
           <div className="sm:col-span-2 lg:col-span-3">
             <Campo label="Detalle del servicio"><Input value={f.descripcion} onChange={set('descripcion')} /></Campo>
           </div>

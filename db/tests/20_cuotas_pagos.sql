@@ -105,7 +105,7 @@ insert into plantilla_pago_item values ((select max(id) from plantilla_pago), 1,
 do $$
 declare vid uuid; cid uuid; antes numeric;
 begin
-  vid := registrar_venta(p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 1,
+  vid := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 1,
                          p_fecha_contrato => '2026-06-01', p_monto_neto => 1000, p_plantilla => (select max(id) from plantilla_pago));
   cid := emitir_comprobante(1::smallint, 'factura', 'E001-500', '2026-06-02', array(select id from cuota where venta_id = vid));
   perform registrar_pago_comprobante(cid, '2026-06-05', 1::smallint, 1180, 1, 'OP-123');

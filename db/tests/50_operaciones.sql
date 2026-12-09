@@ -7,7 +7,7 @@ do $$
 declare vid uuid; nueva uuid; cid uuid; r record; n int;
 begin
   -- R-11: venta de 1000.01 con plantilla 60/40 -> 600.01 + 400.00 (la última absorbe el redondeo)
-  vid := registrar_venta(p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
+  vid := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
                          p_fecha_contrato => '2026-05-01', p_fecha_fin => '2026-07-31',
                          p_monto_neto => 1000.01, p_plantilla => (select id from plantilla_pago where nombre = '60/40'));
   select array_agg(monto_neto::numeric order by orden) as m, array_agg(fecha_limite order by orden) as f into r
@@ -49,10 +49,10 @@ end $$;
 do $$
 declare v1 uuid; v2 uuid;
 begin
-  v1 := registrar_venta(p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
+  v1 := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
                         p_fecha_contrato => '2026-05-01', p_monto_neto => 500, p_plantilla => (select id from plantilla_pago where nombre = '60/40'),
                         p_modalidad => 'mensual');
-  v2 := registrar_venta(p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
+  v2 := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
                         p_fecha_contrato => '2026-05-01', p_monto_neto => 500, p_plantilla => (select id from plantilla_pago where nombre = '60/40'),
                         p_modalidad => 'proyecto');
   assert (select modalidad from venta where id = v1) = 'mensual', 'R-02 modalidad fijada en el contrato';

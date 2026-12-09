@@ -48,6 +48,10 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
 - ⬜ `update config set sheet_en_segundos = true` en el original, recién después de cambiar la fuente.
 - ⬜ Apagar las tareas programadas que escriben cada hora (ya no hacen falta).
 
+- ⬜ **048 · Venta nueva con equipo y partner (R-40)** y la app con los dos campos obligatorios.
+- ⬜ En 047 viene también: el plan del sheet lleva solo lo facturado (R-72) y `fila_sheet.creada_por_sistema`
+  (en el original todas las filas vienen del sheet: quedan en *no*).
+
 ## 4. Xero (R-73, D-33)
 - ⬜ **041 · Conexión con Xero** (tablas, Vault, vista).
 - ⬜ **Funciones** `xero` y `xero-callback` (`db/funciones.py`).

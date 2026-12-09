@@ -5,7 +5,7 @@
 
 -- ---------------------------------------------------------------- columnas que se escriben (catálogo)
 -- Columna (0 = A) de cada pestaña: el campo de la vista que la llena y si se reescribe en una fila que ya
--- existía; las de fórmula por fila se copian de la fila modelo (las ArrayFormula de columna no se tocan).
+-- existía (el ID del contrato —fecha, cliente, marca, tipo y servicio— no: de él dependen las fórmulas); las de fórmula por fila se copian de la fila modelo (las ArrayFormula de columna no se tocan).
 -- Plan: F total, N pago al banco, O pago de detracción (pagos a cuentas BN), S estado de detracción, U estado.
 create table sheet_columna (
   hoja          text not null check (hoja in ('Contratos', 'Plan de facturacion', 'Pagos de facturas')),
@@ -19,8 +19,8 @@ insert into sheet_columna (hoja, columna, campo, en_existente) values
   ('Contratos', 2, 'c_fecha', false), ('Contratos', 3, 'd_razon_social', false), ('Contratos', 4, 'e_marca', false),
   ('Contratos', 5, 'f_tipo', false), ('Contratos', 6, 'g_servicio', false), ('Contratos', 7, 'h_detalle', true),
   ('Contratos', 9, 'j_siguiente_ciclo', true), ('Contratos', 12, 'm_entrega_final', true), ('Contratos', 13, 'n_monto', true),
-  ('Contratos', 14, 'o_proveedores', true), ('Contratos', 16, 'q_pct_igv', true), ('Contratos', 24, 'y_partner', false),
-  ('Contratos', 25, 'z_pct_partner', true), ('Contratos', 27, 'ab_equipo', false), ('Contratos', 28, 'ac_consumo_pauta', true),
+  ('Contratos', 14, 'o_proveedores', true), ('Contratos', 16, 'q_pct_igv', true), ('Contratos', 24, 'y_partner', true),
+  ('Contratos', 25, 'z_pct_partner', true), ('Contratos', 27, 'ab_equipo', true), ('Contratos', 28, 'ac_consumo_pauta', true),
   ('Contratos', 8, null, false), ('Contratos', 10, null, false), ('Contratos', 23, null, false),
   ('Plan de facturacion', 1, 'b_contrato', true), ('Plan de facturacion', 2, 'c_concepto', true),
   ('Plan de facturacion', 3, 'd_monto', true), ('Plan de facturacion', 4, 'e_igv', true),
@@ -39,6 +39,9 @@ insert into sheet_columna (hoja, columna, campo, en_existente) values
 -- Si un registro cambia mientras se escribe, sube su versión y sigue en cola: al confirmar solo sale la
 -- versión que se escribió (antes un cambio a mitad de escritura podía perderse).
 alter table sheet_pendiente add column version int not null default 1;
+
+-- Filas que creó el sistema (las que venían del sheet no se vacían por una regla nueva del espejo).
+alter table fila_sheet add column creada_por_sistema boolean not null default false;
 
 create or replace function sheet_encolar(p_tabla text, p_id uuid) returns void language sql as $$
   insert into sheet_pendiente (tabla, registro_id) values (p_tabla, p_id)
@@ -110,6 +113,7 @@ create function sheet_datos(p_tabla text, p_ids uuid[]) returns setof jsonb lang
   union all
   select * from (
     select to_jsonb(c) || jsonb_build_object('rid', c.cuota_id, 'fila', f.fila, 'codigo_previo', c.codigo_legacy,
+             'sin_factura', c.g_emision is null, 'creada_por_sistema', coalesce(f.creada_por_sistema, false),
              'codigo_sheet', case when c.codigo_legacy is not null
                                        and regexp_replace(lower(c.codigo_legacy), '\s', '', 'g')
                                          = regexp_replace(lower(c.codigo_calculado), '\s', '', 'g')
@@ -180,6 +184,13 @@ begin
       select (e ->> 2)::int into v_version from jsonb_array_elements(v_pend) e where e ->> 0 = t and e ->> 1 = r ->> 'rid';
       v_anulado := coalesce((r ->> 'anulado')::boolean, false) or coalesce((r ->> 'cuota_anulada')::boolean, false);
       v_fila := (r ->> 'fila')::int;
+      -- R-72: el plan de facturación del sheet lleva lo facturado. Una cuota sin comprobante vigente no ocupa
+      -- fila (lo pendiente se ve en Contratos como "falta facturar"); si el sistema la había escrito, se vacía.
+      -- Las filas sin factura que ya venían del sheet se conservan como estaban.
+      if t = 'cuota' and not v_anulado and coalesce((r ->> 'sin_factura')::boolean, false)
+         and (v_fila is null or (r ->> 'creada_por_sistema')::boolean) then
+        v_anulado := true;
+      end if;
       if v_anulado and v_fila is null then          -- nunca llegó al sheet: no hay nada que vaciar
         v_sin := v_sin || jsonb_build_array(jsonb_build_object('tabla', t, 'id', r ->> 'rid', 'version', v_version));
         continue;
@@ -269,9 +280,10 @@ begin
       -- R-72: la fila ya quedó vacía en el sheet; se libera para el siguiente registro
       delete from fila_sheet where tabla = a ->> 'tabla' and registro_id = (a ->> 'id')::uuid;
     elsif (a ->> 'nueva')::boolean then
-      insert into fila_sheet (tabla, registro_id, hoja, fila, escrito_en)
-      values (a ->> 'tabla', (a ->> 'id')::uuid, a ->> 'hoja', (a ->> 'fila')::int, now())
-      on conflict (tabla, registro_id) do update set hoja = excluded.hoja, fila = excluded.fila, escrito_en = now();
+      insert into fila_sheet (tabla, registro_id, hoja, fila, escrito_en, creada_por_sistema)
+      values (a ->> 'tabla', (a ->> 'id')::uuid, a ->> 'hoja', (a ->> 'fila')::int, now(), true)
+      on conflict (tabla, registro_id) do update set hoja = excluded.hoja, fila = excluded.fila, escrito_en = now(),
+        creada_por_sistema = true;
     else
       update fila_sheet set escrito_en = now() where tabla = a ->> 'tabla' and registro_id = (a ->> 'id')::uuid;
     end if;
@@ -374,4 +386,46 @@ begin
         and exists (select 1 from vault.decrypted_secrets where name = 'xero_sync_token')
     $job$);
   end if;
+end $$;
+
+-- ---------------------------------------------------------------- verificación ida y vuelta (R-72)
+-- El sistema no cuenta las cuotas sin factura que no están en el sheet (el plan del sheet lleva lo facturado).
+create or replace function comparar_espejo() returns jsonb language plpgsql as $$
+declare r jsonb := '{}';
+begin
+  with s as (select coalesce(lower(regexp_replace(codigo_legacy, '\s', '', 'g')), '') k, count(*) n,
+                    sum(a_usd(monto_neto, moneda, fecha_contrato)) m
+             from public.venta where anulado_en is null group by 1),
+       h as (select coalesce(lower(regexp_replace(codigo_legacy, '\s', '', 'g')), '') k, count(*) n, sum(monto_neto) m
+             from carga.venta group by 1)
+  select r || jsonb_build_object('ventas', coalesce(jsonb_agg(jsonb_build_object('codigo', coalesce(s.k, h.k),
+           'sistema', jsonb_build_object('n', s.n, 'monto', s.m), 'sheet', jsonb_build_object('n', h.n, 'monto', h.m)))
+           filter (where s.n is distinct from h.n or abs(coalesce(s.m, 0) - coalesce(h.m, 0)) > 0.01), '[]'))
+  into r from s full join h on h.k = s.k;
+
+  with s as (select coalesce(lower(regexp_replace(q.codigo_legacy, '\s', '', 'g')), '') k, count(*) n,
+                    sum(a_usd(q.monto_neto, v.moneda, v.fecha_contrato)) m
+             from public.cuota q join public.venta v on v.id = q.venta_id
+             where q.anulado_en is null and v.anulado_en is null
+               -- R-72: una cuota sin factura vigente solo está en el sheet si ya venía de él
+               and (exists (select 1 from public.comprobante cp where cp.id = q.comprobante_id and cp.anulado_en is null)
+                    or exists (select 1 from public.fila_sheet f where f.tabla = 'cuota' and f.registro_id = q.id))
+             group by 1),
+       h as (select coalesce(lower(regexp_replace(codigo_legacy, '\s', '', 'g')), '') k, count(*) n, sum(monto_neto) m
+             from carga.cuota group by 1)
+  select r || jsonb_build_object('cuotas', coalesce(jsonb_agg(jsonb_build_object('codigo', coalesce(s.k, h.k),
+           'sistema', jsonb_build_object('n', s.n, 'monto', s.m), 'sheet', jsonb_build_object('n', h.n, 'monto', h.m)))
+           filter (where s.n is distinct from h.n or abs(coalesce(s.m, 0) - coalesce(h.m, 0)) > 0.01), '[]'))
+  into r from s full join h on h.k = s.k;
+
+  with s as (select coalesce(lower(regexp_replace(q.codigo_legacy, '\s', '', 'g')), '') k, count(*) n, sum(p.monto) m
+             from public.pago p join public.cuota q on q.id = p.cuota_id join public.venta v on v.id = q.venta_id
+             where p.anulado_en is null and q.anulado_en is null and v.anulado_en is null group by 1),
+       h as (select coalesce(lower(regexp_replace(q.codigo_legacy, '\s', '', 'g')), '') k, count(*) n, sum(p.monto) m
+             from carga.pago p join carga.cuota q on q.id = p.cuota_id group by 1)
+  select r || jsonb_build_object('pagos', coalesce(jsonb_agg(jsonb_build_object('codigo', coalesce(s.k, h.k),
+           'sistema', jsonb_build_object('n', s.n, 'monto', s.m), 'sheet', jsonb_build_object('n', h.n, 'monto', h.m)))
+           filter (where abs(coalesce(s.m, 0) - coalesce(h.m, 0)) > 0.01), '[]'))
+  into r from s full join h on h.k = s.k;
+  return r;
 end $$;

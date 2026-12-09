@@ -77,5 +77,23 @@ begin
   plan := sheet_planear();
   assert (plan -> 'asignaciones' -> 0 ->> 'fila')::int = 3 and (plan -> 'asignaciones' -> 0 ->> 'nueva')::boolean,
     'R-72 el registro nuevo ocupa la fila libre';
+
+  -- el plan de facturación del sheet lleva lo facturado: una cuota sin factura no ocupa fila…
+  delete from sheet_pendiente;
+  select q.id into v from cuota q join venta x on x.id = q.venta_id
+  where q.comprobante_id is null and q.anulado_en is null and x.anulado_en is null limit 1;
+  assert v is not null, 'fixture: hace falta una cuota sin factura';
+  perform sheet_encolar('cuota', v);
+  plan := sheet_planear();
+  assert jsonb_array_length(plan -> 'asignaciones') = 0 and plan -> 'sin_cambio' -> 0 ->> 'id' = v::text,
+    format('R-72 una cuota sin factura no se escribe en el plan: %s', plan);
+  -- …si el sistema la había escrito (p. ej. antes de esta regla) se vacía y libera; si venía del sheet, se conserva
+  insert into fila_sheet (tabla, registro_id, hoja, fila, creada_por_sistema) values ('cuota', v, 'Plan de facturacion', 3, true);
+  plan := sheet_planear();
+  assert (plan -> 'asignaciones' -> 0 ->> 'anulado')::boolean, format('R-72 la fila escrita por el sistema se vacía: %s', plan);
+  update fila_sheet set creada_por_sistema = false where registro_id = v;
+  plan := sheet_planear();
+  assert not (plan -> 'asignaciones' -> 0 ->> 'anulado')::boolean and (plan -> 'asignaciones' -> 0 ->> 'fila')::int = 3,
+    'R-72 la fila sin factura que venía del sheet se conserva';
   delete from sheet_pendiente; delete from fila_sheet; delete from sheet_destino;
 end $$;

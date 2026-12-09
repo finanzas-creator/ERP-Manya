@@ -21,7 +21,7 @@ sheet_confirmar, sheet_verificar: migración 047), así ambas vías siguen la mi
 
 Solo se escriben las columnas que antes se digitaban. Las fórmulas de cada fila se copian de la fila modelo
 (sheet_destino.fila_modelo) y las de columna completa (ArrayFormula) no se tocan. En una fila que ya existía
-no se reescriben el ID del contrato (fecha, marca, servicio) ni los nombres (razón social, partner, equipo):
+no se reescriben el ID del contrato (fecha, razón social, marca, tipo y servicio):
 así las fórmulas del sheet siguen enlazando. Un registro nuevo ocupa la primera fila libre (la de un
 registro anulado, ya vaciada) y toma el formato de la fila modelo; si no hay libres, va al final.
 """

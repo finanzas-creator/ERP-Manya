@@ -32,8 +32,9 @@ begin
   -- Verificación ida y vuelta: si el sheet dice lo mismo que el sistema no hay diferencias…
   perform preparar_carga();
   insert into carga.venta select * from public.venta where anulado_en is null;
+  -- el plan del sheet lleva lo facturado (R-72): las cuotas sin factura no están en él
   insert into carga.cuota select q2.* from public.cuota q2 join public.venta v2 on v2.id = q2.venta_id
-    where q2.anulado_en is null and v2.anulado_en is null;
+    where q2.anulado_en is null and v2.anulado_en is null and q2.comprobante_id is not null;
   insert into carga.pago select p.* from public.pago p join public.cuota q2 on q2.id = p.cuota_id
     join public.venta v2 on v2.id = q2.venta_id where p.anulado_en is null and q2.anulado_en is null and v2.anulado_en is null;
   -- el sheet lleva contratos y plan en USD (R-06): las ventas en soles aparecen convertidas

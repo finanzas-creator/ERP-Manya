@@ -50,7 +50,7 @@ insert into plantilla_pago_item values ((select max(id) from plantilla_pago), 1,
 do $$
 declare v1 uuid; v0 uuid; pl smallint := (select max(id) from plantilla_pago);
 begin
-  v1 := registrar_venta(p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
+  v1 := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
                         p_fecha_contrato => '2026-05-01', p_monto_neto => 1000, p_plantilla => pl);
   update cuota set monto_neto = 999.70 where venta_id = v1;
   assert (select estado_plan from v_venta where id = v1) = 'cuadra', 'R-10 centavos = plan completo';
@@ -58,7 +58,7 @@ begin
   update cuota set monto_neto = 900 where venta_id = v1;
   assert (select estado_plan from v_venta where id = v1) = 'falta_planificar', 'R-10 falta de verdad';
 
-  v0 := registrar_venta(p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
+  v0 := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
                         p_fecha_contrato => '2026-05-01', p_monto_neto => 0, p_plantilla => pl);
   update cuota set anulado_en = now(), anulado_motivo = 'prueba' where venta_id = v0;
   assert (select estado_plan || '/' || estado_cobro from v_venta where id = v0) = 'cuadra/pagada', 'R-10 venta en 0';
