@@ -72,3 +72,8 @@ prueba y la vista previa fue validada por el dueño de producto.
 - ✅ Ventas y Facturación: periodo por mes, año o toda la historia, y búsqueda en toda la historia; Clientes busca también entre los inactivos · ⬜ pulir la estética del selector de periodo
 - ⬜ **Recordatorio por correo de lo por facturar (R-75)** a la administradora, junto con el envío de correos (avisos al financista, resumen semanal a la CEO).
 - ⬜ **Al final, con Nubefact:** lectura de PDF con IA (comprobantes emitidos y recibidos: número, RUC, razón social, montos) — requiere la clave `ANTHROPIC_API_KEY` en los secretos de Supabase.
+- ⬜ **Correo semanal a la CEO** (liquidez, GP, KPIs, alertas) y avisos por correo (financista: cambio de cuenta; administradora: lo por facturar). Requiere un proveedor de correo (p. ej. Resend) con su clave en los secretos de Supabase: decisión del dueño de producto.
+- ⬜ **Utilidad neta** en Gerencia: GP − gastos fijos (alquiler, contabilidad, servicios…) − impuestos. Los gastos fijos entran desde Por pagar (R-77) desde el corte; con un mes registrado se puede mostrar.
+- ⬜ **Propuesta:** en un proyecto con cuota "al finalizar", pedir la fecha de entrega al registrar la venta (hoy, sin ella, la cuota final toma la fecha del contrato y aparece atrasada en "Por facturar"; p. ej. la prueba Constructora Andina).
+- ⬜ **Prueba de cobros → Xero (R-78):** aprobar en Xero una factura PRUEBA (p. ej. PRUEBA-E001-5000); en la hora siguiente el sistema registra su cobro en BCP - USD. Luego anular la factura en Xero.
+
