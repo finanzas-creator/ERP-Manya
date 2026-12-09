@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SesionProvider } from './lib/sesion'
+import { VerEnProvider } from './lib/moneda'
 import App from './App'
 import './index.css'
 
@@ -22,7 +23,7 @@ createRoot(document.getElementById('root')!).render(
               COPIA DE PRUEBAS — lo que registres aquí no afecta al sistema real
             </div>
           )}
-          <App />
+          <VerEnProvider><App /></VerEnProvider>
         </SesionProvider>
       </BrowserRouter>
     </QueryClientProvider>

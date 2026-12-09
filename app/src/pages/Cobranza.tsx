@@ -3,15 +3,16 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ok, supabase } from '../lib/supabase'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { dinero, fecha, hoyISO, usd } from '../lib/formato'
+import { fecha, hoyISO, usd } from '../lib/formato'
 import { ESTADOS, TRAMOS } from '../lib/estados'
-import { Boton, Card, Estado, Input, Kpi, Nota, Pestanas, Tabla, Titulo } from '../components/ui'
+import { Boton, Card, Estado, Input, Kpi, Nota, Pestanas, Select, Tabla, Titulo } from '../components/ui'
 import { PagoModal } from '../components/Pago'
 import { GestionModal } from '../components/GestionCobranza'
 import { AutodetraccionesPendientes } from '../components/Autodetraccion'
 import type { Fila } from '../lib/db'
 import { useOrigenSheet } from '../lib/origen'
 import { EnSheet } from '../components/EnSheet'
+import { MontoDoble, PorMoneda, useVerEn } from '../lib/moneda'
 
 type Linea = Fila<'v_cobranza'>
 type Comp = { comprobante_id: string; serie: string; cliente: string; cliente_id: string; empresa_id: number | null; vencimiento: string | null; tramo: string
@@ -23,6 +24,8 @@ export default function Cobranza() {
   const [tramo, setTramo] = useState('')
   const [vista, setVista] = useState<'cliente' | 'comprobante'>('cliente')
   const [pagar, setPagar] = useState<Comp | null>(null)
+  const [moneda, setMoneda] = useState('')
+  const { enVista, fmt } = useVerEn()   // R-08
   const [gestion, setGestion] = useState<{ cliente_id: string; cliente: string } | null>(null)
   const { puedeAgregar } = useOrigenSheet()   // R-71: los pagos vienen del sheet
   const { data } = useQuery({
@@ -43,9 +46,9 @@ export default function Cobranza() {
   }
   const todos = [...porComp.values()]
   const t = texto.toLowerCase()
-  const filas = todos.filter((c) => (!tramo || c.tramo === tramo) && (!t || `${c.cliente} ${c.serie}`.toLowerCase().includes(t)))
+  const filas = todos.filter((c) => (!tramo || c.tramo === tramo) && (!moneda || c.moneda === moneda) && (!t || `${c.cliente} ${c.serie}`.toLowerCase().includes(t)))
     .sort((a, b) => b.dias - a.dias)
-  const porTramo = (k: string) => todos.filter((c) => c.tramo === k).reduce((s, c) => s + c.saldo_usd, 0)
+  const porTramo = (k: string) => todos.filter((c) => c.tramo === k).reduce((s, c) => s + enVista(c.saldo, c.moneda), 0)
 
   return (
     <>
@@ -54,21 +57,25 @@ export default function Cobranza() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {TRAMOS.map((k) => (
           <button key={k} onClick={() => setTramo(tramo === k ? '' : k)} className={`text-left ${tramo === k ? 'ring-2 ring-accent rounded-xl' : ''}`}>
-            <Kpi label={ESTADOS[k].label} valor={usd(porTramo(k))} tono={k === '61-90' || k === '>90' ? 'critical' : undefined} />
+            <Kpi label={ESTADOS[k].label} valor={fmt(porTramo(k))} tono={k === '61-90' || k === '>90' ? 'critical' : undefined} />
           </button>
         ))}
       </div>
+      <div className="mt-3 rounded-xl border border-line bg-s1 px-4 py-3"><div className="mb-1 text-xs text-t3">Por cobrar, por moneda (R-08)</div>
+        <PorMoneda items={todos.map((c) => ({ monto: c.saldo, moneda: c.moneda }))} /></div>
       <div className="my-3 flex flex-wrap items-center gap-2">
         <Pestanas valor={vista} onCambio={setVista} opciones={[{ clave: 'cliente', label: '¿Quién nos debe?' }, { clave: 'comprobante', label: 'Por comprobante' }]} />
         <Input placeholder="Buscar cliente o comprobante…" value={texto} onChange={(e) => setTexto(e.target.value)} className="w-full sm:max-w-xs" />
+        {vista === 'comprobante' && <Select value={moneda} onChange={(e) => setMoneda(e.target.value)} aria-label="Moneda">
+          <option value="">Soles y dólares</option><option value="PEN">Solo en soles</option><option value="USD">Solo en dólares</option></Select>}
       </div>
-      {vista === 'cliente' ? <PorCliente texto={t} tramo={tramo} onGestion={(c) => setGestion(c)} /> : <Card titulo={`${filas.length} comprobantes · ${usd(filas.reduce((s, c) => s + c.saldo_usd, 0))}`}>
+      {vista === 'cliente' ? <PorCliente texto={t} tramo={tramo} onGestion={(c) => setGestion(c)} /> : <Card titulo={`${filas.length} comprobantes · ${fmt(filas.reduce((s, c) => s + enVista(c.saldo, c.moneda), 0))}`}>
         <Tabla filas={data ? filas : undefined} clave={(c) => c.comprobante_id} onFila={(c) => navigate(`/ventas/${c.venta_id}`)} vacio="No hay cartera pendiente" columnas={[
           { titulo: 'Comprobante', celda: (c) => <span className="whitespace-nowrap">{c.serie}</span> },
           { titulo: 'Cliente', celda: (c) => c.cliente },
           { titulo: 'Vence', celda: (c) => <span className="whitespace-nowrap">{fecha(c.vencimiento)}</span> },
           { titulo: 'Atraso', derecha: true, celda: (c) => (c.dias ? `${c.dias} d` : '—') },
-          { titulo: 'Saldo', derecha: true, celda: (c) => dinero(c.saldo, c.moneda) },
+          { titulo: 'Saldo', derecha: true, celda: (c) => <MontoDoble v={c.saldo} moneda={c.moneda} /> },
           { titulo: 'Antigüedad', celda: (c) => <Estado valor={c.tramo} /> },
           { titulo: '', celda: (c) => <div className="flex justify-end gap-1">
             {c.dias > 0 && <Boton variante="fantasma" onClick={(e) => { e.stopPropagation(); setGestion(c) }}>Gestión</Boton>}
@@ -94,14 +101,16 @@ function PorCliente({ texto, tramo, onGestion }: { texto: string; tramo: string;
     queryFn: async () => ok(await supabase.from('v_cobranza_cliente').select('*').order('por_cobrar_usd', { ascending: false })),
   })
   const filas = data?.filter((c) => (!tramo || c.tramo === tramo) && (!texto || c.cliente!.toLowerCase().includes(texto)))
+  const { enVista, fmt } = useVerEn()   // R-08: los totales por cliente vienen en USD de la base
+  const v = (x: number | null | undefined) => fmt(enVista(x ?? 0, 'USD'))
   return (
-    <Card titulo={`${filas?.length ?? 0} clientes · ${usd(filas?.reduce((s, c) => s + (c.por_cobrar_usd ?? 0), 0))}`}>
+    <Card titulo={`${filas?.length ?? 0} clientes · ${v(filas?.reduce((s, c) => s + (c.por_cobrar_usd ?? 0), 0))}`}>
       <Tabla filas={filas} clave={(c) => c.cliente_id!} onFila={(c) => navigate(`/clientes/${c.cliente_id}`)} vacio="Nadie nos debe" columnas={[
         { titulo: 'Cliente', celda: (c) => <><div className="font-medium">{c.cliente}</div>
           <div className="text-xs text-t3">{c.comprobantes} comprobante{c.comprobantes === 1 ? '' : 's'}{(c.dias_atraso ?? 0) > 0 ? ` · ${c.dias_atraso} días de atraso` : c.proximo_vencimiento ? ` · vence ${fecha(c.proximo_vencimiento)}` : ''}</div>
           {c.proximo_paso && <div className="text-xs text-t2">Próximo paso: {c.proximo_paso}{c.proxima_fecha ? ` (${fecha(c.proxima_fecha)})` : ''}</div>}</> },
-        { titulo: 'Por cobrar', derecha: true, celda: (c) => usd(c.por_cobrar_usd) },
-        { titulo: 'Vencido', derecha: true, celda: (c) => <span className={(c.vencido_usd ?? 0) > 0 ? 'text-critical' : 'text-t3'}>{usd(c.vencido_usd)}</span> },
+        { titulo: 'Por cobrar', derecha: true, celda: (c) => v(c.por_cobrar_usd) },
+        { titulo: 'Vencido', derecha: true, celda: (c) => <span className={(c.vencido_usd ?? 0) > 0 ? 'text-critical' : 'text-t3'}>{v(c.vencido_usd)}</span> },
         { titulo: 'Antigüedad', celda: (c) => <Estado valor={c.tramo} /> },
         { titulo: 'Gestión', celda: (c) => c.estado_gestion ? <Estado valor={c.estado_gestion} /> : <span className="text-t3">—</span> },
         { titulo: '', celda: (c) => (c.vencido_usd ?? 0) > 0 &&

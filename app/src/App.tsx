@@ -1,4 +1,5 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { SelectorMoneda } from './lib/moneda'
 import { Suspense, lazy, useState } from 'react'
 import { puedeOperar, useSesion } from './lib/sesion'
 import { DEV_AUTH } from './lib/supabase'
@@ -94,6 +95,7 @@ export default function App() {
           })}
         </nav>
         <div className="border-t border-line px-2 py-3">
+          <SelectorMoneda />
           <div className="px-3 pb-2 text-xs text-t3">{ROLES[usuario.rol]}</div>
           <Boton variante="fantasma" className="w-full justify-start" onClick={salir}>
             <Icono nombre="salir" />Salir{DEV_AUTH ? ' (dev)' : ''}

@@ -13,6 +13,7 @@ import { DevolucionModal, Operaciones } from '../components/Operaciones'
 import type { Fila } from '../lib/db'
 import { useOrigenSheet } from '../lib/origen'
 import { EnSheet } from '../components/EnSheet'
+import { MontoDoble, PorMoneda } from '../lib/moneda'
 
 type Comprobante = Fila<'v_facturacion'>
 const TIPOS: Record<string, string> = { factura: 'Factura', boleta: 'Boleta', recibo_honorarios: 'Recibo por honorarios', comanda: 'Comanda' }
@@ -24,6 +25,7 @@ export default function Facturacion() {
   const [todos, setTodos] = useState(false)
   const [empresa, setEmpresa] = useState('')
   const [estado, setEstado] = useState('')
+  const [moneda, setMoneda] = useState('')   // R-08
   const [texto, setTexto] = useState('')
   const [abierto, setAbierto] = useState<string | null>(null)
   // Con texto, la búsqueda recorre toda la historia (o todos los pendientes), no solo el periodo.
@@ -43,7 +45,7 @@ export default function Facturacion() {
     }),
   })
   const t = texto.trim().toLowerCase()
-  const filas = data?.filter((c) => (!empresa || String(c.empresa_id) === empresa) && (!estado || c.estado === estado)
+  const filas = data?.filter((c) => (!empresa || String(c.empresa_id) === empresa) && (!estado || c.estado === estado) && (!moneda || c.moneda === moneda)
     && (!t || `${c.serie_numero} ${c.cliente} ${c.cliente_ruc}`.toLowerCase().includes(t)))
   const contar = (e: string) => data?.filter((c) => (!empresa || String(c.empresa_id) === empresa) && c.estado === e).length ?? 0
 
@@ -64,6 +66,9 @@ export default function Facturacion() {
           <option value="">Todos los estados ({filas?.length ?? 0})</option>
           {['por_cobrar', 'vencida', 'pagada', 'sin_efecto', 'anulado'].map((e) => <option key={e} value={e}>{ETIQUETA[e]} ({contar(e)})</option>)}
         </Select>
+        <Select value={moneda} onChange={(e) => setMoneda(e.target.value)} aria-label="Moneda">
+          <option value="">Soles y dólares</option><option value="PEN">Solo en soles</option><option value="USD">Solo en dólares</option>
+        </Select>
         <Input placeholder="Buscar serie, cliente o RUC…" value={texto} onChange={(e) => setTexto(e.target.value)} className="min-w-0 flex-1 sm:max-w-xs" />
       </div>
 
@@ -72,11 +77,15 @@ export default function Facturacion() {
           { titulo: 'Comprobante', celda: (c) => <><div className="whitespace-nowrap font-medium">{c.serie_numero ?? 'Comanda'}</div><div className="text-xs text-t3">{c.empresa} · {TIPOS[c.tipo!]}</div></> },
           { titulo: 'Cliente', celda: (c) => <><div>{c.cliente}</div>{c.cliente_ruc && <div className="text-xs text-t3">RUC {c.cliente_ruc}</div>}</> },
           { titulo: 'Emisión', celda: (c) => <span className="whitespace-nowrap">{fecha(c.fecha_emision)}</span> },
-          { titulo: 'Total', derecha: true, celda: (c) => dinero(c.total, c.moneda) },
-          { titulo: 'Saldo', derecha: true, celda: (c) => c.saldo == null ? '—' : dinero(c.saldo, c.moneda) },
+          { titulo: 'Total', derecha: true, celda: (c) => <MontoDoble v={c.total} moneda={c.moneda} /> },
+          { titulo: 'Saldo', derecha: true, celda: (c) => c.saldo == null ? '—' : <MontoDoble v={c.saldo} moneda={c.moneda} /> },
           { titulo: 'Estado', celda: (c) => <><Estado valor={c.estado} />{(c.notas_credito ?? 0) > 0 && c.estado !== 'sin_efecto' && <div className="mt-0.5 text-xs text-t3">con nota de crédito</div>}</> },
           { titulo: 'Archivos', celda: (c) => <span className="text-xs text-t3">{[c.archivo_pdf && 'PDF', c.archivo_xml && 'XML'].filter(Boolean).join(' · ') || '—'}</span> },
         ]} />
+        {!!filas?.length && <div className="border-t border-line px-4 py-3"><div className="mb-1 text-xs text-t3">Facturado (total) por moneda</div>
+          <PorMoneda items={filas.filter((c) => c.estado !== 'anulado' && c.estado !== 'sin_efecto').map((c) => ({ monto: c.total ?? 0, moneda: c.moneda }))} />
+          <div className="mt-2 mb-1 text-xs text-t3">Saldo por cobrar por moneda</div>
+          <PorMoneda items={filas.filter((c) => c.estado === 'por_cobrar' || c.estado === 'vencida').map((c) => ({ monto: c.saldo ?? 0, moneda: c.moneda }))} /></div>}
         <Nota>Una factura emitida no se borra: se corrige con una nota de crédito (total o parcial). "Anular" es solo para un registro hecho por error en el sistema.</Nota>
       </Card>
       {abierto && <DetalleComprobante id={abierto} onCerrar={() => setAbierto(null)} />}
