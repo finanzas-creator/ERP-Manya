@@ -8,6 +8,8 @@
 import { acceso, actualizarBancos, adjuntar, responder, rpc, textoDe, xero } from '../_shared/xero.ts'
 
 type Acceso = { token: string; tenant: string }
+type PagoX = { pago: number; eliminar: boolean; xero_id: string | null; documento: number | null; documento_xero: string | null
+  documento_estado: string | null; motivo: string | null; payment: Record<string, unknown> }
 type Adjunto = { documento: number; xero_id: string; ruta: string; nombre: string; carpeta: string }
 type Doc = { documento: number; ruc: string | null; contacto: string; sin_cuenta: string | null; factura: Record<string, unknown> }
 const comillas = (t: string) => t.replace(/"/g, '\\"')
@@ -33,13 +35,16 @@ Deno.serve(async (req) => {
   if (!token || (await rpc('xero_sync_autorizado', { p_token: token })) !== true) return responder({ error: 'No autorizado' }, 401)
   const p = (await req.json().catch(() => ({}))) as Record<string, unknown>
   if (p.accion === 'bancos') {
-    try { return responder(await actualizarBancos(await acceso())) } catch (e) { return responder({ error: (e as Error).message }, 502) }
+    // cada hora: saldos de bancos y los pagos que esperaban (p. ej. un borrador que se aprobó en Xero)
+    try { const a = await acceso(); return responder({ ...(await actualizarBancos(a)), pagos: await procesarPagos(a) }) }
+    catch (e) { return responder({ error: (e as Error).message }, 502) }
   }
   // Facturas emitidas (R-74) y bills de comprobantes recibidos aprobados (R-77): la misma cola y el mismo envío.
   const docs = [...((await rpc('xero_facturas_pendientes', { p_limite: 10 })) ?? []) as Doc[],
                 ...((await rpc('xero_bills_pendientes', { p_limite: 10 })) ?? []) as Doc[]]
   const adjuntos = ((await rpc('xero_adjuntos_pendientes', { p_limite: 10 })) ?? []) as Adjunto[]
-  if (!docs.length && !adjuntos.length) return responder({ procesados: 0 })
+  const hayPagos = ((await rpc('xero_pagos_pendientes', { p_limite: 1 })) ?? []) as PagoX[]
+  if (!docs.length && !adjuntos.length && !hayPagos.length) return responder({ procesados: 0 })
 
   let a: Acceso
   try { a = await acceso() } catch (e) {
@@ -81,5 +86,38 @@ Deno.serve(async (req) => {
       resultado.push({ documento: x.documento, error_adjunto: (e as Error).message })
     }
   }
-  return responder({ procesados: docs.length, resultado })
+  return responder({ procesados: docs.length, resultado, pagos: await procesarPagos(a) })
 })
+
+/** R-78: cobros y pagos a proveedores como pagos de su factura o bill en Xero, contra su banco. */
+async function procesarPagos(a: Acceso) {
+  const hechos = []
+  for (const p of ((await rpc('xero_pagos_pendientes', { p_limite: 20 })) ?? []) as PagoX[]) {
+    const guardar = (estado: string, xeroId: string | null, error: string | null) =>
+      rpc('xero_pago_resultado', { p_pago: p.pago, p_estado: estado, p_xero_id: xeroId, p_error: error })
+    try {
+      if (p.eliminar) {               // anulado en el sistema: se elimina en Xero
+        if (p.xero_id) await xero(`Payments/${p.xero_id}`, a, 'POST', { Status: 'DELETED' })
+        await guardar('eliminado', null, null); hechos.push({ pago: p.pago, eliminado: true }); continue
+      }
+      if (p.motivo) { await guardar('pendiente', null, p.motivo); continue }
+      if (p.documento_estado !== 'AUTHORISED' && p.documento_estado !== 'PAID') {
+        // el documento estaba en borrador: se consulta si ya lo aprobaron en Xero
+        const inv = ((await xero(`Invoices/${p.documento_xero}`, a)).Invoices as Record<string, string>[])?.[0]
+        if (inv?.Status) await rpc('xero_documento_estado', { p_documento: p.documento, p_estado: inv.Status })
+        if (inv?.Status !== 'AUTHORISED') { await guardar('pendiente', null, `su documento está en ${inv?.Status === 'DRAFT' ? 'borrador' : inv?.Status ?? '—'} en Xero: se envía al aprobarse`); continue }
+      }
+      // nada se envía dos veces: se busca antes por su referencia
+      const ref = String(p.payment.Reference).replace(/"/g, '\\"')
+      const previo = ((await xero(`Payments?where=${encodeURIComponent(`Reference=="${ref}" AND Status=="AUTHORISED"`)}`, a))
+        .Payments as Record<string, string>[] ?? [])[0]
+      const pago = previo ?? ((await xero('Payments', a, 'PUT', { Payments: [p.payment] })).Payments as Record<string, string>[])[0]
+      await guardar('enviado', pago.PaymentID, null)
+      hechos.push({ pago: p.pago, xero: pago.PaymentID })
+    } catch (e) {
+      await guardar('error', null, (e as Error).message || textoDe(e))
+      hechos.push({ pago: p.pago, error: (e as Error).message })
+    }
+  }
+  return hechos
+}

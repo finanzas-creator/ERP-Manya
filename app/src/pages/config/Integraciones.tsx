@@ -10,6 +10,8 @@ type Envio = { id: number; comprobante_id: string | null; documento_recibido_id:
   adjunto_ruta: string | null; adjunto_error: string | null }
 type Banco = { account_id: string; nombre: string; codigo: string | null; moneda: string | null; empresa_id: number | null
   uso: string | null; mostrar: boolean; saldo: number | null; saldo_base: number | null; aproximado: boolean; actualizado_en: string | null }
+type PagoXero = { id: number; pago_id: string | null; pago_recibido_id: string | null; estado: string; ultimo_error: string | null
+  creado_en: string; enviado_en: string | null }
 const USOS: Record<string, string> = { operativo: 'Operativa (disponible)', caja: 'Caja (disponible)', detracciones: 'Detracciones', pauta: 'Solo pauta' }
 
 const cuando = (iso: string | null) => iso
@@ -61,10 +63,17 @@ export default function Integraciones() {
   // R-76: cuentas bancarias de Xero, cuáles se ven en el sistema y su saldo
   const bancos = useQuery({ queryKey: ['xero-bancos'], enabled: !!c, queryFn: async () =>
     ok(await supabase.from('v_xero_banco').select('*').order('mostrar', { ascending: false }).order('empresa_id').order('nombre')) as unknown as Banco[] })
+  // R-78: cuenta del sistema de cada banco de Xero (para registrar los cobros y pagos en su banco) y pagos enviados
+  const cuentasSistema = useQuery({ queryKey: ['cuentas-banco'], enabled: !!c, queryFn: async () =>
+    ok(await supabase.from('cuenta_bancaria').select('id, nombre').order('nombre')) })
+  const mapa = useQuery({ queryKey: ['xero-bancos-mapa'], enabled: !!c, queryFn: async () =>
+    ok(await supabase.from('xero_banco').select('account_id, cuenta_id')) as unknown as { account_id: string; cuenta_id: number | null }[] })
+  const pagosXero = useQuery({ queryKey: ['xero-pagos'], enabled: !!c, refetchInterval: 30000, queryFn: async () =>
+    ok(await supabase.from('xero_pago').select('id, pago_id, pago_recibido_id, estado, ultimo_error, creado_en, enviado_en').order('id', { ascending: false }).limit(20)) as unknown as PagoXero[] })
   const actualizar = useMutation({ mutationFn: () => funcionXero('bancos'), onSuccess: () => qc.invalidateQueries() })
 
   const elegir = useMutation({
-    mutationFn: async ({ id, cambio }: { id: string; cambio: Partial<Pick<Banco, 'empresa_id' | 'uso' | 'mostrar'>> }) =>
+    mutationFn: async ({ id, cambio }: { id: string; cambio: Partial<Pick<Banco, 'empresa_id' | 'uso' | 'mostrar'> & { cuenta_id: number | null }> }) =>
       ok(await supabase.from('xero_banco').update(cambio).eq('account_id', id)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['xero-bancos'] }) })
 
@@ -121,6 +130,10 @@ export default function Integraciones() {
             { titulo: 'Uso', celda: (b) => <select className="rounded border border-line bg-s1 px-1 py-0.5 text-sm" value={b.uso ?? ''}
               onChange={(ev) => elegir.mutate({ id: b.account_id, cambio: { uso: ev.target.value || null, ...(ev.target.value ? {} : { mostrar: false }) } })}>
               <option value="">—</option>{Object.entries(USOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select> },
+            { titulo: 'Cuenta del sistema', celda: (b) => <select className="rounded border border-line bg-s1 px-1 py-0.5 text-sm"
+              value={mapa.data?.find((m) => m.account_id === b.account_id)?.cuenta_id ?? ''}
+              onChange={(ev) => elegir.mutate({ id: b.account_id, cambio: { cuenta_id: ev.target.value ? Number(ev.target.value) : null } })}>
+              <option value="">—</option>{cuentasSistema.data?.map((k) => <option key={k.id} value={k.id}>{k.nombre}</option>)}</select> },
             { titulo: 'Saldo', derecha: true, celda: (b) => {
               const f = (v: number | null) => Number(v ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
               if (b.saldo_base == null) return '—'
@@ -131,6 +144,16 @@ export default function Integraciones() {
           ]} />
         <Nota>El saldo es el de Xero ({cuando(bancos.data?.find((b) => b.actualizado_en)?.actualizado_en ?? null)}): es tan actual como lo conciliado en Xero. Se actualiza cada hora. Solo las cuentas marcadas se ven en el sistema; operativas y caja suman como disponible. Xero informa todo en soles: el saldo en soles es el exacto; el de las cuentas en dólares se muestra aproximado (≈) con el TC del mes del sistema.</Nota>
         <MensajeError error={actualizar.error ?? elegir.error} />
+      </Card>}
+      {c && <Card titulo="Cobros y pagos enviados a Xero" className="lg:col-span-2">
+        <Tabla compacta filas={pagosXero.data ?? []} clave={(p) => String(p.id)} vacio="Aún no hay cobros ni pagos para Xero"
+          columnas={[
+            { titulo: 'Tipo', celda: (p) => p.pago_id ? 'Cobro de factura' : 'Pago a proveedor' },
+            { titulo: 'Estado', celda: (p) => p.estado === 'enviado' ? 'registrado en Xero' : p.estado === 'eliminado' ? 'anulado (fuera de Xero)'
+              : p.estado === 'por_eliminar' ? 'por eliminar en Xero' : `espera: ${p.ultimo_error ?? 'por enviar'}` },
+            { titulo: 'Cuándo', celda: (p) => cuando(p.enviado_en ?? p.creado_en) },
+          ]} />
+        <Nota>Cada cobro y pago va a Xero como pago de su factura o bill, en el banco de Xero de su cuenta (columna "Cuenta del sistema" arriba). Xero solo acepta pagos de documentos aprobados: mientras estén en borrador, esperan.</Nota>
       </Card>}
     </div>
   )

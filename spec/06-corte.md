@@ -29,6 +29,7 @@ sigue cargando desde el sheet (R-71).
 | ⬜ 049 | PDF del comprobante como adjunto en Xero; Kommo a 704122; bancos elegidos (R-74, R-76, D-38) | 9/12 |
 | ⬜ 050 | Saldos de bancos como reflejo de Xero; dólares aproximados con el TC del mes (R-76, D-39) | 9/12 |
 | ⬜ 051 | Cuentas por pagar: comprobantes recibidos, aprobación, pagos con constancia, bill en Xero con su archivo (R-77) | 9/12 (falta la prueba del dueño con un PDF) |
+| ⬜ 052 | Cobros y pagos → Xero en su banco; anulados se eliminan; correspondencia de bancos (R-78) | 9/12 (se prueba al aprobar una factura en Xero) |
 
 `python3 db/supabase.py eiygcmpsbopcgfgnxwhr db/migrations/0NN_….sql`, una por una. 040 se puede aplicar con
 `datos_desde_sheet` todavía en *sí* (no encola nada); 044 en adelante, **después de apagar la carga desde el
