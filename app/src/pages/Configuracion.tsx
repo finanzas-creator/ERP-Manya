@@ -128,6 +128,7 @@ const PARAMETROS = [
   { clave: 'tolerancia_pct', label: 'Tolerancia de pago (% del total)', unidad: '%', regla: 'R-33' },
   { clave: 'morosidad_dias', label: 'Moroso desde (días de atraso)', unidad: 'días', regla: 'R-37' },
   { clave: 'autodetraccion_desde', label: 'Autodetracción: revisar facturas desde', unidad: 'fecha', regla: 'R-36' },
+  { clave: 'liquidez_planilla_quincena', label: 'Liquidez: parte de la planilla que se paga a la quincena', unidad: '%', regla: 'R-79' },
 ] as const
 
 function Parametros() {

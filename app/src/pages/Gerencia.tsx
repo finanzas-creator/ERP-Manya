@@ -55,7 +55,7 @@ export default function Gerencia() {
   return (
     <>
       <Titulo accion={<SelectorMes mes={mes} onCambio={setMes} />}>Gerencia</Titulo>
-      <p className="-mt-3 mb-4 text-sm text-t2">{mesLargo(mes)} · USD · sin pauta de clientes · de lo macro a lo micro</p>
+      <p className="-mt-3 mb-4 text-sm text-t2">{mesLargo(mes)} · sin pauta de clientes · de lo macro a lo micro</p>
 
       <Seccion n="!" titulo="Alertas y qué hacer" abierta={false}
         resumen={al.length ? <span className="flex flex-wrap gap-1.5">
@@ -77,6 +77,8 @@ export default function Gerencia() {
         </div>
         <Nota>Cada alerta compara el mes contra una meta de Configuración (R-66). Son sugerencias; la decisión es de dirección.</Nota>
       </Seccion>
+
+      <Liquidez />
 
       <Seccion n="1" titulo="Agencia · ¿ganamos o perdemos plata?" abierta
         resumen={g && <span>Resultado <b className={(g.gp_usd ?? 0) < 0 ? 'text-critical' : 'text-good'}>{usd(g.gp_usd, mes)}</b> · margen {pct(g.margen)}</span>}>
@@ -249,6 +251,42 @@ function textoAlerta(a: Alerta, m?: Metas): { dato: ReactNode; meta?: string; ha
 }
 
 // ---------------------------------------------------------------- piezas
+/** R-79: plan de liquidez por quincena, del mes actual y los dos siguientes, desde el disponible de hoy (Xero). */
+function Liquidez() {
+  const [abierto, setAbierto] = useState<number | null>(null)
+  const { data } = useQuery({ queryKey: ['liquidez'], queryFn: async () => ok(await supabase.from('v_liquidez').select('*').order('tramo')) })
+  const mov = useQuery({ queryKey: ['liquidez-mov'], queryFn: async () => ok(await supabase.from('v_liquidez_movimiento').select('*').order('fecha')) })
+  const cfg = useQuery({ queryKey: ['cfg-liquidez'], queryFn: async () => ok(await supabase.from('config').select('liquidez_planilla_quincena').single()) })
+  if (!data?.length) return null
+  const ultimo = data.at(-1)!
+  const etiqueta = (d: string, h: string) => `${Number(d.slice(8))}–${Number(h.slice(8))} ${MESES[Number(d.slice(5, 7)) - 1]}`
+  const conceptos = (tramo: number) => Object.entries((mov.data ?? []).filter((m) => m.tramo === tramo)
+    .reduce<Record<string, { monto: number; n: number; est: boolean }>>((a, m) => {
+      const k = m.concepto!; a[k] = { monto: (a[k]?.monto ?? 0) + (m.monto_usd ?? 0), n: (a[k]?.n ?? 0) + 1, est: !!m.estimado }; return a }, {}))
+  return (
+    <Seccion n="$" titulo="Liquidez · ¿nos alcanza la caja?" abierta
+      resumen={<span>Disponible hoy <b>{usd(data[0].saldo_inicial_hoy)}</b> · a fines de {etiqueta(ultimo.desde!, ultimo.hasta!).split(' ').at(-1)}: firme{' '}
+        <b className={(ultimo.saldo_final_firme ?? 0) < 0 ? 'text-critical' : 'text-good'}>{usd(ultimo.saldo_final_firme)}</b>
+        {' '}· con lo estimado <b className={(ultimo.saldo_final ?? 0) < 0 ? 'text-critical' : 'text-good'}>{usd(ultimo.saldo_final)}</b></span>}>
+      <Card>
+        <Tabla filas={data} clave={(t) => String(t.tramo)} onFila={(t) => setAbierto(abierto === t.tramo ? null : t.tramo!)} columnas={[
+          { titulo: 'Quincena', celda: (t) => <span className="whitespace-nowrap font-medium">{etiqueta(t.desde!, t.hasta!)}</span> },
+          { titulo: 'Entra', derecha: true, celda: (t) => <><div>{usd(t.entradas)}</div>{(t.entradas_estimadas ?? 0) > 0 && <div className="text-xs text-t3">{usd(t.entradas_estimadas)} estimado</div>}</> },
+          { titulo: 'Sale', derecha: true, celda: (t) => usd(t.salidas) },
+          { titulo: 'Saldo firme', derecha: true, celda: (t) => <span className={(t.saldo_final_firme ?? 0) < 0 ? 'text-critical' : ''}>{usd(t.saldo_final_firme)}</span> },
+          { titulo: 'Saldo con lo estimado', derecha: true, celda: (t) => <span className={(t.saldo_final ?? 0) < 0 ? 'text-critical' : ''}>{usd(t.saldo_final)}</span> },
+        ]} />
+        {abierto != null && <div className="border-t border-line px-4 py-3 text-sm">
+          {conceptos(abierto).map(([k, v]) => <div key={k} className="flex justify-between py-0.5">
+            <span>{k}{v.n > 1 ? ` (${v.n})` : ''}{v.est ? <span className="text-t3"> · estimado</span> : null}</span>
+            <span className={`num ${v.monto < 0 ? 'text-critical' : ''}`}>{usd(v.monto)}</span></div>)}
+        </div>}
+        <Nota>Disponible de hoy = bancos operativos y caja según Xero (R-76). Firme: cobros facturados en plazo y todos los pagos. Estimado: cobranza vencida, cuotas por facturar, y mensualidades de los próximos meses (ingreso recurrente promedio de 3 meses, con IGV y sin detracción). Planilla: la del último mes, {Math.round((cfg.data?.liquidez_planilla_quincena ?? 0.5) * 100)}% a la quincena y el resto a fin de mes; herramientas y comisiones: promedio de 3 meses a fin de mes; proveedores: lo registrado en Por pagar. Haz clic en una quincena para ver el detalle.</Nota>
+      </Card>
+    </Seccion>
+  )
+}
+
 function Seccion({ n: num, titulo, resumen, abierta = false, children }: { n: string; titulo: string; resumen?: ReactNode; abierta?: boolean; children: ReactNode }) {
   return (
     <details open={abierta} className="group mb-3 rounded-xl border border-line bg-s1 open:bg-transparent open:border-transparent">
