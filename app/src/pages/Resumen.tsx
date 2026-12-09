@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ok, supabase } from '../lib/supabase'
-import { dinero, fecha, mesActual, mesLargo, pct, soles, sumarMeses, usd } from '../lib/formato'
+import { dinero, fecha, mesActual, mesLargo, pct, soles, sumarMeses, usd, usdFijo, usdOtra } from '../lib/formato'
 import { puedeOperar, useRol } from '../lib/sesion'
 import { Barras, Card, Estado, Kpi, Nota, Panel, Renglon, Select, Tabla, Titulo } from '../components/ui'
 import type { Fila } from '../lib/db'
@@ -74,16 +74,16 @@ export default function Resumen() {
         </div>
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi label={`Ventas · ${mesLargo(periodo)}`} valor={usd(m?.ventas_usd)} onClick={() => setDetalle('ventas')}
+        <Kpi label={`Ventas · ${mesLargo(periodo)}`} valor={usd(m?.ventas_usd, periodo)} onClick={() => setDetalle('ventas')}
           detalle={variacion(m?.ventas_usd, anterior?.ventas_usd) ?? 'por fecha de contrato'} />
-        <Kpi label="Ingresos del mes" valor={usd(m?.ingresos_usd)} onClick={() => setDetalle('ingresos')}
-          detalle={`recurrente ${usd(m?.ingresos_recurrentes_usd)}`} />
-        <Kpi label="Gross profit" valor={usd(m?.gp_usd)} onClick={() => setDetalle('gp')}
+        <Kpi label="Ingresos del mes" valor={usd(m?.ingresos_usd, periodo)} onClick={() => setDetalle('ingresos')}
+          detalle={`recurrente ${usd(m?.ingresos_recurrentes_usd, periodo)}`} />
+        <Kpi label="Gross profit" valor={usd(m?.gp_usd, periodo)} onClick={() => setDetalle('gp')}
           detalle={`margen ${pct(m?.margen)}`} tono={(m?.gp_usd ?? 0) < 0 ? 'critical' : undefined} />
-        <Kpi label="Facturado en el mes" valor={usd(m?.facturado_usd)} onClick={() => setDetalle('facturado')}
+        <Kpi label="Facturado en el mes" valor={usd(m?.facturado_usd, periodo)} onClick={() => setDetalle('facturado')}
           detalle={`con IGV · ${m?.comprobantes ?? 0} comprobantes`} />
         <Kpi label="Ingreso cobrado" valor={soles(c.ingreso_pen)} onClick={() => setDetalle('cobrado')}
-          detalle={`${usd(c.ingreso_usd)} · sin IGV ni pauta, base caja`} />
+          detalle={`${usdFijo(c.ingreso_usd)} · sin IGV ni pauta, base caja`} />
       </div>
 
       <SaldosBancos />
@@ -91,7 +91,7 @@ export default function Resumen() {
       <Card titulo="Cuentas por cobrar · hoy" className="mt-4">
         <div className="grid gap-4 p-4 md:grid-cols-4">
           <Mirada color="var(--series-1)" titulo="Por cobrar (como en el balance)" valor={usd(k?.pendiente_contratos_usd)}
-            texto={<>{soles((k?.pendiente_contratos_usd ?? 0) * (k?.tc_hoy ?? 0))} · {k?.cxc_contratos ?? 0} contratos · incluye {usd(k?.cxc_pauta_usd)} de pauta de clientes</>}
+            texto={<>{usdOtra(k?.pendiente_contratos_usd)} · {k?.cxc_contratos ?? 0} contratos · incluye {usd(k?.cxc_pauta_usd)} de pauta de clientes</>}
             onClick={opera ? () => navigate('/cobranza') : undefined} />
           <Mirada color="var(--critical)" titulo="Facturado vencido" valor={usd(k?.cxc_vencido_usd)}
             texto="comprobantes emitidos que ya pasaron su fecha" onClick={opera ? () => navigate('/cobranza') : undefined} />
@@ -126,12 +126,12 @@ export default function Resumen() {
         </Card>
         <Card titulo={`Estructura de costos · ${mesLargo(periodo)}`}>
           <div className="p-4">
-            <Renglon label="Ingresos" valor={usd(g?.ingresos_usd)} />
-            <Renglon sangria label="Costos de proveedor" valor={`− ${usd(g?.costos_directos_usd)}`} />
-            <Renglon sangria label="Planilla" valor={`− ${usd(g?.planilla_usd)}`} />
-            <Renglon sangria label="Herramientas" valor={`− ${usd(g?.herramientas_usd)}`} />
-            <Renglon sangria label="Comisiones pagadas" valor={`− ${usd(g?.comisiones_usd)}`} />
-            <Renglon total label="Gross profit" valor={usd(g?.gp_usd)} tono={(g?.gp_usd ?? 0) < 0 ? 'critical' : 'good'} />
+            <Renglon label="Ingresos" valor={usd(g?.ingresos_usd, periodo)} />
+            <Renglon sangria label="Costos de proveedor" valor={`− ${usd(g?.costos_directos_usd, periodo)}`} />
+            <Renglon sangria label="Planilla" valor={`− ${usd(g?.planilla_usd, periodo)}`} />
+            <Renglon sangria label="Herramientas" valor={`− ${usd(g?.herramientas_usd, periodo)}`} />
+            <Renglon sangria label="Comisiones pagadas" valor={`− ${usd(g?.comisiones_usd, periodo)}`} />
+            <Renglon total label="Gross profit" valor={usd(g?.gp_usd, periodo)} tono={(g?.gp_usd ?? 0) < 0 ? 'critical' : 'good'} />
             <Renglon label="Margen" valor={pct(m?.margen)} />
           </div>
           <Nota>Planilla y comisiones en soles se convierten con el tipo de cambio del mes (R-60, R-61).</Nota>
@@ -170,13 +170,13 @@ export default function Resumen() {
       <Card titulo="Detalle mensual" className="mt-4">
         <Tabla<Mes> filas={[...ultimos12].reverse()} clave={(x) => x.periodo!} onFila={(x) => setElegido(x.periodo!)} columnas={[
           { titulo: 'Mes', celda: (x) => mesLargo(x.periodo!) },
-          { titulo: 'Ventas', derecha: true, celda: (x) => usd(x.ventas_usd) },
-          { titulo: 'Ingresos', derecha: true, celda: (x) => usd(x.ingresos_usd) },
-          { titulo: 'Recurrente', derecha: true, celda: (x) => usd(x.ingresos_recurrentes_usd) },
-          { titulo: 'Facturado', derecha: true, celda: (x) => usd(x.facturado_usd) },
-          { titulo: 'Cobrado', derecha: true, celda: (x) => usd(x.cobrado_usd) },
-          { titulo: 'Costos', derecha: true, celda: (x) => usd(x.costos_usd) },
-          { titulo: 'GP', derecha: true, celda: (x) => usd(x.gp_usd) },
+          { titulo: 'Ventas', derecha: true, celda: (x) => usd(x.ventas_usd, x.periodo) },
+          { titulo: 'Ingresos', derecha: true, celda: (x) => usd(x.ingresos_usd, x.periodo) },
+          { titulo: 'Recurrente', derecha: true, celda: (x) => usd(x.ingresos_recurrentes_usd, x.periodo) },
+          { titulo: 'Facturado', derecha: true, celda: (x) => usd(x.facturado_usd, x.periodo) },
+          { titulo: 'Cobrado', derecha: true, celda: (x) => usd(x.cobrado_usd, x.periodo) },
+          { titulo: 'Costos', derecha: true, celda: (x) => usd(x.costos_usd, x.periodo) },
+          { titulo: 'GP', derecha: true, celda: (x) => usd(x.gp_usd, x.periodo) },
           { titulo: 'Margen', derecha: true, celda: (x) => pct(x.margen) },
         ]} />
       </Card>
@@ -283,39 +283,39 @@ function DetalleKpi({ tipo, periodo, m, g, c, ventasCategoria, onCerrar, onIr }:
     <button onClick={() => onIr(a)} className="mt-5 w-full rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-s2">{texto}</button>)
 
   if (tipo === 'ventas') return (
-    <Panel subtitulo={`Ventas · ${lbl}`} titulo={usd(m?.ventas_usd)} onCerrar={onCerrar}>
+    <Panel subtitulo={`Ventas · ${lbl}`} titulo={usd(m?.ventas_usd, periodo)} onCerrar={onCerrar}>
       <p className="mb-3 text-sm text-t2">Venta neta (precio al cliente menos costo de proveedor) de los contratos firmados en el mes, sin pauta ni influencers (R-04).</p>
       {ventasCategoria.map((c) => <Renglon key={`${c.categoria}-${c.modalidad}`} label={<>{c.categoria} <span className="text-xs text-t3">· {c.ventas} {c.modalidad}</span></>} valor={usd(c.ventas_usd)} />)}
-      <Renglon total label="Ventas del mes" valor={usd(m?.ventas_usd)} />
+      <Renglon total label="Ventas del mes" valor={usd(m?.ventas_usd, periodo)} />
       {ir('/ventas', 'Ver las ventas del mes')}
     </Panel>
   )
   if (tipo === 'ingresos') {
     const filas = (ingresos.data ?? []).sort((a, b) => (b.ingresos_usd ?? 0) - (a.ingresos_usd ?? 0))
     return (
-      <Panel subtitulo={`Ingresos · ${lbl}`} titulo={usd(m?.ingresos_usd)} onCerrar={onCerrar}>
+      <Panel subtitulo={`Ingresos · ${lbl}`} titulo={usd(m?.ingresos_usd, periodo)} onCerrar={onCerrar}>
         <p className="mb-3 text-sm text-t2">Lo que se ejecuta en el mes: los planes mensuales en su mes y los proyectos repartidos entre inicio y entrega (R-05).</p>
         {filas.map((c) => <Renglon key={`${c.categoria}-${c.modalidad}`} label={<>{c.categoria} <span className="text-xs text-t3">· {c.linea} · {c.modalidad}</span></>} valor={usd(c.ingresos_usd)} />)}
-        <Renglon total label="Ingresos del mes" valor={usd(m?.ingresos_usd)} />
-        <Renglon label="de los cuales recurrentes (mensuales)" valor={usd(m?.ingresos_recurrentes_usd)} />
+        <Renglon total label="Ingresos del mes" valor={usd(m?.ingresos_usd, periodo)} />
+        <Renglon label="de los cuales recurrentes (mensuales)" valor={usd(m?.ingresos_recurrentes_usd, periodo)} />
       </Panel>
     )
   }
   if (tipo === 'gp') return (
-    <Panel subtitulo={`Gross profit · ${lbl}`} titulo={usd(g?.gp_usd)} onCerrar={onCerrar}>
-      <Renglon label="Ingresos" valor={usd(g?.ingresos_usd)} />
-      <Renglon sangria label="Costos de proveedor" valor={`− ${usd(g?.costos_directos_usd)}`} />
-      <Renglon sangria label="Planilla" valor={`− ${usd(g?.planilla_usd)}`} />
-      <Renglon sangria label="Herramientas" valor={`− ${usd(g?.herramientas_usd)}`} />
-      <Renglon sangria label="Comisiones pagadas" valor={`− ${usd(g?.comisiones_usd)}`} />
-      <Renglon total label="Gross profit" valor={usd(g?.gp_usd)} tono={(g?.gp_usd ?? 0) < 0 ? 'critical' : 'good'} />
+    <Panel subtitulo={`Gross profit · ${lbl}`} titulo={usd(g?.gp_usd, periodo)} onCerrar={onCerrar}>
+      <Renglon label="Ingresos" valor={usd(g?.ingresos_usd, periodo)} />
+      <Renglon sangria label="Costos de proveedor" valor={`− ${usd(g?.costos_directos_usd, periodo)}`} />
+      <Renglon sangria label="Planilla" valor={`− ${usd(g?.planilla_usd, periodo)}`} />
+      <Renglon sangria label="Herramientas" valor={`− ${usd(g?.herramientas_usd, periodo)}`} />
+      <Renglon sangria label="Comisiones pagadas" valor={`− ${usd(g?.comisiones_usd, periodo)}`} />
+      <Renglon total label="Gross profit" valor={usd(g?.gp_usd, periodo)} tono={(g?.gp_usd ?? 0) < 0 ? 'critical' : 'good'} />
       <Renglon label="Margen" valor={pct(m?.margen)} />
       <p className="mt-4 text-xs text-t3">El costo de proveedor se resta una sola vez, aquí (R-61). El reparto por línea y por venta está en Rentabilidad.</p>
       {ir('/resultados', 'Ver el estado de resultados')}
     </Panel>
   )
   if (tipo === 'facturado') return (
-    <Panel subtitulo={`Facturado · ${lbl}`} titulo={usd(m?.facturado_usd)} onCerrar={onCerrar}>
+    <Panel subtitulo={`Facturado · ${lbl}`} titulo={usd(m?.facturado_usd, periodo)} onCerrar={onCerrar}>
       <p className="text-sm text-t2">Total con IGV de los {m?.comprobantes ?? 0} comprobantes emitidos en el mes, convertido a USD con el tipo de cambio del mes. Incluye la pauta que se refactura al cliente.</p>
       {ir('/cobranza', 'Ver la cartera por cobrar')}
     </Panel>
@@ -323,7 +323,7 @@ function DetalleKpi({ tipo, periodo, m, g, c, ventasCategoria, onCerrar, onIr }:
   return (
     <Panel subtitulo={`Ingreso cobrado · ${lbl}`} titulo={soles(c?.ingreso_pen)} onCerrar={onCerrar}>
       <p className="mb-3 text-sm text-t2">Lo que entró al banco en el mes por servicios de Manya, sin IGV y sin la pauta de los clientes: es el "ingreso" del Cash Summary (R-45). Pagos en soles por su monto; en dólares, con el TC del mes.</p>
-      <Renglon total label="Ingreso cobrado" valor={<>{soles(c?.ingreso_pen)} <span className="text-xs font-normal text-t3">{usd(c?.ingreso_usd)}</span></>} />
+      <Renglon total label="Ingreso cobrado" valor={<>{soles(c?.ingreso_pen)} <span className="text-xs font-normal text-t3">{usdFijo(c?.ingreso_usd)}</span></>} />
       <div className="mt-2 text-xs font-medium tracking-wide text-t3 uppercase">Por empresa</div>
       <Renglon sangria label="Templates Art SAC" valor={soles(c?.templates_pen)} />
       <Renglon sangria label="Manya Media EIRL" valor={soles(c?.manya_media_pen)} />
@@ -334,7 +334,7 @@ function DetalleKpi({ tipo, periodo, m, g, c, ventasCategoria, onCerrar, onIr }:
       <Renglon label="Ingreso cobrado" valor={soles(c?.ingreso_pen)} />
       <Renglon sangria label="+ IGV de esos cobros" valor={soles(c?.igv_pen)} />
       <Renglon sangria label="+ Pauta de clientes (con IGV)" valor={soles(c?.pauta_pen)} />
-      <Renglon total label="Cobrado total (todo lo que entró)" valor={<>{soles(c?.cobrado_pen)} <span className="text-xs font-normal text-t3">{usd(c?.cobrado_usd)}</span></>} />
+      <Renglon total label="Cobrado total (todo lo que entró)" valor={<>{soles(c?.cobrado_pen)} <span className="text-xs font-normal text-t3">{usdFijo(c?.cobrado_usd)}</span></>} />
       <Renglon label="de lo cual detracciones (Banco de la Nación)" valor={soles(c?.detraccion_pen)} />
       {ir('/cobranza', 'Ver la cartera por cobrar')}
     </Panel>

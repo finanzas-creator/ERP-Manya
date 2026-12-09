@@ -1,9 +1,9 @@
 // R-08: monedas a la vista. Cada documento se muestra en su moneda y con su equivalente; los totales, en la
 // moneda que el usuario elige ("Ver en"). El TC es el del mes del sistema (R-06); la app solo convierte para mostrar.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from './supabase'
-import { dinero, hoyISO } from './formato'
+import { dinero, fijarVista, hoyISO } from './formato'
 
 export type Moneda = 'USD' | 'PEN'
 type Ctx = { verEn: Moneda; setVerEn: (m: Moneda) => void; tc: number }
@@ -14,7 +14,13 @@ export function VerEnProvider({ children }: { children: ReactNode }) {
   useEffect(() => { localStorage.setItem('verEn', verEn) }, [verEn])
   const { data: tc } = useQuery({ queryKey: ['tc_hoy'], staleTime: 3600_000,
     queryFn: async () => Number((await supabase.rpc('tc_de', { fecha: hoyISO() })).data) || 0 })
-  return <VerEnCtx.Provider value={{ verEn, setVerEn, tc: tc ?? 0 }}>{children}</VerEnCtx.Provider>
+  // TC de cada mes, para llevar a soles las cifras de meses pasados con su propio TC (R-06)
+  const { data: meses } = useQuery({ queryKey: ['tc_meses'], staleTime: 3600_000,
+    queryFn: async () => ((await supabase.from('tipo_cambio_mensual').select('periodo, tc')).data ?? []) as { periodo: string; tc: number }[] })
+  fijarVista({ moneda: verEn, tcHoy: tc ?? 0, tcMes: new Map((meses ?? []).map((m) => [m.periodo.slice(0, 7), Number(m.tc)])) })
+  // al cambiar la moneda (o llegar los TC) se vuelve a dibujar todo con la nueva
+  return <VerEnCtx.Provider value={{ verEn, setVerEn, tc: tc ?? 0 }}>
+    <Fragment key={`${verEn}-${tc ?? 0}-${meses?.length ?? 0}`}>{children}</Fragment></VerEnCtx.Provider>
 }
 
 export function useVerEn() {

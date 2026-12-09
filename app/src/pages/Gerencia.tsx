@@ -79,14 +79,14 @@ export default function Gerencia() {
       </Seccion>
 
       <Seccion n="1" titulo="Agencia · ¿ganamos o perdemos plata?" abierta
-        resumen={g && <span>Resultado <b className={(g.gp_usd ?? 0) < 0 ? 'text-critical' : 'text-good'}>{usd(g.gp_usd)}</b> · margen {pct(g.margen)}</span>}>
+        resumen={g && <span>Resultado <b className={(g.gp_usd ?? 0) < 0 ? 'text-critical' : 'text-good'}>{usd(g.gp_usd, mes)}</b> · margen {pct(g.margen)}</span>}>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <Kpi label="Ingresos sin pauta" valor={usd(g?.ingresos_usd)} detalle={`ventas nuevas ${usd(g?.ventas_usd)}`} />
-          <Kpi label="Costos del mes" valor={usd(g?.costos_usd)} detalle={`planilla ${usd(g?.planilla_usd)}`} />
-          <Kpi label="Resultado (GP)" valor={usd(g?.gp_usd)} tono={(g?.gp_usd ?? 0) < 0 ? 'critical' : 'good'} detalle={`margen ${pct(g?.margen)} · meta ≥ ${pct(m?.meta_margen)}`} />
+          <Kpi label="Ingresos sin pauta" valor={usd(g?.ingresos_usd, mes)} detalle={`ventas nuevas ${usd(g?.ventas_usd, mes)}`} />
+          <Kpi label="Costos del mes" valor={usd(g?.costos_usd, mes)} detalle={`planilla ${usd(g?.planilla_usd, mes)}`} />
+          <Kpi label="Resultado (GP)" valor={usd(g?.gp_usd, mes)} tono={(g?.gp_usd ?? 0) < 0 ? 'critical' : 'good'} detalle={`margen ${pct(g?.margen)} · meta ≥ ${pct(m?.meta_margen)}`} />
           <Kpi label="Planilla / ingresos" valor={pct(g?.planilla_pct)} tono={(g?.planilla_pct ?? 0) > (m?.meta_planilla_pct ?? 1) ? 'critical' : undefined} detalle={`meta ≤ ${pct(m?.meta_planilla_pct)} · hace 12 meses ${pct(g12?.planilla_pct)}`} />
-          <Kpi label="Punto de equilibrio" valor={usd(g?.costos_usd)} detalle={(g?.gp_usd ?? 0) < 0 ? `faltaron ${usd(-(g?.gp_usd ?? 0))}` : `sobraron ${usd(g?.gp_usd)}`} />
-          <Kpi label="Margen 12 meses" valor={pct(margen12)} detalle={`cobrado del mes ${usd(g?.cobrado_usd)}`} />
+          <Kpi label="Punto de equilibrio" valor={usd(g?.costos_usd, mes)} detalle={(g?.gp_usd ?? 0) < 0 ? `faltaron ${usd(-(g?.gp_usd ?? 0))}` : `sobraron ${usd(g?.gp_usd, mes)}`} />
+          <Kpi label="Margen 12 meses" valor={pct(margen12)} detalle={`cobrado del mes ${usd(g?.cobrado_usd, mes)}`} />
         </div>
         <div className="mt-4 grid gap-4 lg:grid-cols-3">
           <Card titulo={`De los ingresos al resultado · ${mesLargo(mes)}`} className="lg:col-span-2"><Cascada g={g} /></Card>
@@ -96,13 +96,13 @@ export default function Gerencia() {
       </Seccion>
 
       <Seccion n="1b" titulo="Equipo y costos promedio"
-        resumen={eqTotal && <span>{entero(eqTotal.personas)} personas · {usd(eqTotal.costo_promedio_usd)} promedio por persona</span>}>
+        resumen={eqTotal && <span>{entero(eqTotal.personas)} personas · {usd(eqTotal.costo_promedio_usd, mes)} promedio por persona</span>}>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <Kpi label="N° de trabajadores" valor={entero(eqTotal?.personas)} detalle={eqMes.filter((e) => e.modalidad).sort((a, b) => (b.personas ?? 0) - (a.personas ?? 0)).map((e) => `${e.personas} ${e.modalidad}`).join(' · ')} />
-          <Kpi label="Costo promedio por persona" valor={usd(eqTotal?.costo_promedio_usd)} detalle={`hace 12 meses ${usd(eq12?.costo_promedio_usd)}`} />
-          <Kpi label="Ingreso por persona" valor={usd(eqTotal?.ingreso_por_persona_usd)} detalle={`hace 12 meses ${usd(eq12?.ingreso_por_persona_usd)}`} />
-          <Kpi label="Herramientas" valor={usd(g?.herramientas_usd)} detalle={`promedio 12 meses ${usd(sum(ultimos12, (x) => x.herramientas_usd) / Math.max(ultimos12.length, 1))}`} />
-          <Kpi label="Comisiones" valor={usd(g?.comisiones_usd)} detalle={`${pct((g?.comisiones_usd ?? 0) / (g?.ingresos_usd || 1))} de los ingresos`} />
+          <Kpi label="Costo promedio por persona" valor={usd(eqTotal?.costo_promedio_usd, mes)} detalle={`hace 12 meses ${usd(eq12?.costo_promedio_usd, sumarMeses(mes, -12))}`} />
+          <Kpi label="Ingreso por persona" valor={usd(eqTotal?.ingreso_por_persona_usd, mes)} detalle={`hace 12 meses ${usd(eq12?.ingreso_por_persona_usd, sumarMeses(mes, -12))}`} />
+          <Kpi label="Herramientas" valor={usd(g?.herramientas_usd, mes)} detalle={`promedio 12 meses ${usd(sum(ultimos12, (x) => x.herramientas_usd) / Math.max(ultimos12.length, 1))}`} />
+          <Kpi label="Comisiones" valor={usd(g?.comisiones_usd, mes)} detalle={`${pct((g?.comisiones_usd ?? 0) / (g?.ingresos_usd || 1))} de los ingresos`} />
         </div>
         <div className="mt-4 grid gap-4 lg:grid-cols-3">
           <Card titulo="N° de trabajadores por modalidad" className="lg:col-span-2"><EquipoModalidad filas={(equipo.data ?? []).filter((e) => e.periodo! <= mes)} /></Card>
@@ -112,8 +112,8 @@ export default function Gerencia() {
           <Tabla filas={eqMes.slice().sort((a, b) => (a.modalidad === null ? 1 : 0) - (b.modalidad === null ? 1 : 0) || (b.costo_usd ?? 0) - (a.costo_usd ?? 0))} clave={(e) => e.modalidad ?? 'total'} columnas={[
             { titulo: 'Modalidad', celda: (e) => e.modalidad ?? <b>Total</b> },
             { titulo: 'Personas', derecha: true, celda: (e) => entero(e.personas) },
-            { titulo: 'Costo del mes', derecha: true, celda: (e) => usd(e.costo_usd) },
-            { titulo: 'Promedio por persona', derecha: true, celda: (e) => usd(e.costo_promedio_usd) },
+            { titulo: 'Costo del mes', derecha: true, celda: (e) => usd(e.costo_usd, e.periodo) },
+            { titulo: 'Promedio por persona', derecha: true, celda: (e) => usd(e.costo_promedio_usd, e.periodo) },
           ]} />
           <Nota>Cada persona cuenta una vez al mes, en la modalidad por la que más cobra (R-65): quien tiene sueldo en planilla y un bono por honorarios cuenta en planilla.</Nota>
         </Card>

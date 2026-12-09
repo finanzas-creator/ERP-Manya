@@ -37,7 +37,7 @@ export default function Costos() {
       <Titulo accion={<SelectorMes mes={mes} onCambio={setElegido} />}>Planilla y gastos</Titulo>
       <EnSheet que="La planilla, las herramientas y las comisiones pagadas" plural />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Planilla" valor={usd(m?.planilla_usd)} detalle="costo empresa, en USD" onClick={() => setPestana('planilla')} />
+        <Kpi label="Planilla" valor={usd(m?.planilla_usd)} detalle="costo empresa" onClick={() => setPestana('planilla')} />
         <Kpi label="Herramientas" valor={usd(m?.herramientas_usd)} detalle="suscripciones y servidores" onClick={() => setPestana('herramientas')} />
         <Kpi label="Comisiones pagadas" valor={usd(m?.comisiones_usd)} detalle="comisiones de venta" onClick={() => setPestana('comisiones')} />
         <Kpi label="Costos de proveedor" valor={usd(m?.costos_directos_usd)} detalle="directos de las ventas" />
