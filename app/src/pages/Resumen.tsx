@@ -252,12 +252,12 @@ function SaldosBancos() {
       <div className="grid gap-4 p-4 md:grid-cols-4">
         {empresas.map(([id, nombre]) => (
           <Mirada key={id} color="var(--series-1)" titulo={`Disponible · ${nombre}`} valor={fmt(suma((b) => b.empresa_id === id && !!b.disponible))}
-            texto={data.filter((b) => b.empresa_id === id && b.disponible).map((b) => `${b.nombre}: ${b.moneda === 'USD' ? 'US$' : 'S/'} ${Math.round(b.saldo ?? 0).toLocaleString('es-PE')}`).join(' · ')} />))}
+            texto={data.filter((b) => b.empresa_id === id && b.disponible).map((b) => `${b.nombre}: ${b.aproximado ? '≈ US$' : 'S/'} ${Math.round(b.saldo ?? 0).toLocaleString('es-PE')}`).join(' · ')} />))}
         <Mirada color="var(--text-2)" titulo="Detracciones (BN)" valor={fmt(suma((b) => b.uso === 'detracciones'))}
           texto="solo para pagar impuestos" />
         <Mirada color="var(--text-2)" titulo="Cuenta de pauta" valor={fmt(suma((b) => b.uso === 'pauta'))} texto="exclusiva para pagar pauta" />
       </div>
-      <Nota>Saldo en Xero al {al ? new Date(al).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}: es tan actual como lo conciliado en Xero (R-76).</Nota>
+      <Nota>Saldo en Xero al {al ? new Date(al).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}: es tan actual como lo conciliado en Xero (R-76). Xero informa en soles; las cuentas en dólares se ven aproximadas (≈) con el TC del mes.</Nota>
     </Card>
   )
 }

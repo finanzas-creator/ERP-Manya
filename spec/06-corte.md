@@ -72,9 +72,8 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
 - ⬜ **049 · PDF como adjunto en Xero, Kommo a 704122 y saldos de bancos (R-74, R-76, D-38)**; publicar de nuevo
   `xero` y `xero-sync`. La selección de bancos viene en la migración (misma organización de Xero).
 
-- ⬜ **050 · Bancos en su moneda (R-76):** movimientos en dólares y calibración. Es la misma organización de Xero:
-  las aperturas calibradas en la copia el 9/12 (BCP - USD −13,904.26; Media BCP USD 6.25; Pauta 0) valen para el
-  original; copiarlas o recalibrar desde Integraciones con el saldo que muestre Xero ese día.
+- ⬜ **050 · Saldos de bancos como reflejo de Xero (R-76, D-39):** en soles exactos; las cuentas en dólares, aproximadas
+  con el TC del mes. Sin calibración.
 
 ## 5. App
 - ⬜ **Monedas a la vista (R-08)** en el original: selector "Ver en US$ | S/", cada documento en su moneda con su

@@ -37,19 +37,13 @@ begin
     'R-76 solo las elegidas; operativo cuenta como disponible';
   assert abs((select saldo_usd from v_banco_saldo) - 3478 / tc_de(current_date)) < 0.01, 'R-76 saldo en USD con el TC del mes';
 
-  -- una cuenta en dólares: el informe de Xero la da en soles; su saldo sale de sus movimientos en dólares
+  -- una cuenta en dólares: el informe de Xero la da en soles; en dólares se muestra aproximada con el TC del mes,
+  -- nunca el monto en soles con el símbolo de dólar
   insert into xero_banco (account_id, nombre, empresa_id, uso, mostrar) values ('b3', 'BCP - USD', 1, 'operativo', true);
   perform xero_bancos_guardar('[{"account_id": "b3", "nombre": "BCP - USD", "moneda": "USD", "saldo": 198.15}]', current_date);
-  assert (select saldo from v_xero_banco where account_id = 'b3') is null, 'R-76 sin movimientos no se muestra el monto en soles como dólares';
-  assert xero_bancos_divisa() @> '[{"account_id": "b3"}]', 'R-76 la cuenta en dólares pide sus movimientos';
-  perform xero_banco_movs_guardar('b3', '[{"origen": "pago", "xero_id": "p1", "fecha": "2026-12-01", "monto": 100, "vigente": true},
-    {"origen": "transaccion", "xero_id": "t1", "fecha": "2026-12-02", "monto": -42.82, "vigente": true},
-    {"origen": "pago", "xero_id": "p2", "fecha": "2026-12-03", "monto": 500, "vigente": false}]', now());
-  assert (select saldo from v_xero_banco where account_id = 'b3') = 57.18, 'R-76 saldo en dólares = sus movimientos vigentes';
-  perform xero_banco_movs_guardar('b3', '[{"origen": "transaccion", "xero_id": "t1", "fecha": "2026-12-02", "monto": -42.82, "vigente": false}]', now());
-  assert (select saldo from v_xero_banco where account_id = 'b3') = 100, 'R-76 un movimiento anulado en Xero deja de contar';
-  -- calibrar: la apertura que no viene en los movimientos (saldo de conversión) la fija el Administrador una vez
-  update xero_banco set apertura = 57.18 - 100 where account_id = 'b3';
-  assert (select saldo from v_xero_banco where account_id = 'b3') = 57.18, 'R-76 saldo = apertura + movimientos';
-  assert (select tc_implicito from v_xero_banco_control where account_id = 'b3') = round(198.15 / 57.18, 4), 'R-76 TC implícito de control';
+  assert (select aproximado and saldo = round(198.15 / tc_de(current_date), 2) and saldo_base = 198.15
+          from v_xero_banco where account_id = 'b3'), 'R-76 cuenta en dólares: soles de Xero ÷ TC del mes, marcada aproximada';
+  assert (select not aproximado and saldo = 3478 from v_xero_banco where account_id = 'b1'), 'R-76 cuenta en soles: exacta de Xero';
+  assert abs((select saldo_usd from v_banco_saldo where account_id = 'b3') - 198.15 / tc_de(current_date)) < 0.01,
+    'R-76 total en USD de la cuenta en dólares';
 end $$;
