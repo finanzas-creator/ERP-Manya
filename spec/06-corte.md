@@ -55,6 +55,9 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
 - ⬜ En Xero, borrar los borradores "PRUEBA-…" creados desde la copia y archivar los contactos "PRUEBA …".
 
 ## 5. App
+- ⬜ **Monedas a la vista (R-08)** en el original: selector "Ver en US$ | S/", cada documento en su moneda con su
+  equivalente, filtro por moneda en emitidos y recibidos, y por cobrar / por pagar con subtotal por moneda.
+  Se construye y prueba en la copia y se publica en el original con la app.
 - ⬜ Publicar la app del original con la pantalla **Configuración → Integraciones** (`make publicar-app`).
 
 ## 6. Datos de la prueba que no pasan al original
