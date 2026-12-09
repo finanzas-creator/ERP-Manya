@@ -6,7 +6,11 @@ import { Boton, Card, Estado, MensajeError, Nota, Tabla } from '../../components
 type Conexion = { organizacion: string; conectado_en: string; conectado_por: string | null; renovado_en: string | null
   estado: 'activa' | 'caida'; caida_en: string | null; caida_error: string | null; empresas: number[] }
 type Envio = { id: number; comprobante_id: string; estado: string; xero_numero: string | null; xero_estado: string | null
-  ultimo_error: string | null; intentos: number; creado_en: string; enviado_en: string | null }
+  ultimo_error: string | null; intentos: number; creado_en: string; enviado_en: string | null
+  adjunto_ruta: string | null; adjunto_error: string | null }
+type Banco = { account_id: string; nombre: string; codigo: string | null; moneda: string | null; empresa_id: number | null
+  uso: string | null; mostrar: boolean; saldo: number | null; actualizado_en: string | null }
+const USOS: Record<string, string> = { operativo: 'Operativa (disponible)', caja: 'Caja (disponible)', detracciones: 'Detracciones', pauta: 'Solo pauta' }
 
 const cuando = (iso: string | null) => iso
   ? new Date(iso).toLocaleString('es-PE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -49,6 +53,14 @@ export default function Integraciones() {
     queryFn: async () => ok(await supabase.from('v_facturacion').select('id, serie_numero, cliente, total, moneda')
       .in('id', envios.data!.map((e) => e.comprobante_id))) })
   const factura = (id: string) => facturas.data?.find((f) => f.id === id)
+  // R-76: cuentas bancarias de Xero, cuáles se ven en el sistema y su saldo
+  const bancos = useQuery({ queryKey: ['xero-bancos'], enabled: !!c, queryFn: async () =>
+    ok(await supabase.from('xero_banco').select('*').order('mostrar', { ascending: false }).order('empresa_id').order('nombre')) as unknown as Banco[] })
+  const actualizar = useMutation({ mutationFn: () => funcionXero('bancos'), onSuccess: () => qc.invalidateQueries() })
+  const elegir = useMutation({
+    mutationFn: async ({ id, cambio }: { id: string; cambio: Partial<Pick<Banco, 'empresa_id' | 'uso' | 'mostrar'>> }) =>
+      ok(await supabase.from('xero_banco').update(cambio).eq('account_id', id)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['xero-bancos'] }) })
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -85,8 +97,28 @@ export default function Integraciones() {
             { titulo: 'Cliente', celda: (e) => factura(e.comprobante_id)?.cliente ?? '' },
             { titulo: 'En Xero', celda: (e) => e.estado === 'enviado' ? `${e.xero_numero} · ${e.xero_estado === 'DRAFT' ? 'borrador' : 'aprobada'}`
               : e.estado === 'pendiente' ? 'pendiente' : `error: ${e.ultimo_error ?? ''}` },
+            { titulo: 'PDF', celda: (e) => e.adjunto_ruta ? 'adjuntado' : e.adjunto_error ? `error: ${e.adjunto_error}` : '—' },
             { titulo: 'Cuándo', celda: (e) => cuando(e.enviado_en ?? e.creado_en) },
           ]} />
+      </Card>}
+      {c && <Card titulo="Bancos de Xero" className="lg:col-span-2" accion={<Boton onClick={() => actualizar.mutate()} disabled={actualizar.isPending}>
+        {actualizar.isPending ? 'Actualizando…' : 'Actualizar saldos'}</Boton>}>
+        <Tabla compacta filas={bancos.data ?? []} clave={(b) => b.account_id} vacio="Aún no se han traído las cuentas de Xero"
+          columnas={[
+            { titulo: 'Se ve', celda: (b) => <input type="checkbox" checked={b.mostrar} disabled={elegir.isPending || !b.empresa_id || !b.uso}
+              title={!b.empresa_id || !b.uso ? 'Elige empresa y uso primero' : undefined}
+              onChange={(ev) => elegir.mutate({ id: b.account_id, cambio: { mostrar: ev.target.checked } })} /> },
+            { titulo: 'Cuenta en Xero', celda: (b) => <span className={b.mostrar ? 'font-medium' : 'text-[var(--texto-2)]'}>{b.nombre}</span> },
+            { titulo: 'Empresa', celda: (b) => <select className="rounded border border-line bg-s1 px-1 py-0.5 text-sm" value={b.empresa_id ?? ''}
+              onChange={(ev) => elegir.mutate({ id: b.account_id, cambio: { empresa_id: ev.target.value ? Number(ev.target.value) : null, ...(ev.target.value ? {} : { mostrar: false }) } })}>
+              <option value="">—</option>{empresas.data?.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select> },
+            { titulo: 'Uso', celda: (b) => <select className="rounded border border-line bg-s1 px-1 py-0.5 text-sm" value={b.uso ?? ''}
+              onChange={(ev) => elegir.mutate({ id: b.account_id, cambio: { uso: ev.target.value || null, ...(ev.target.value ? {} : { mostrar: false }) } })}>
+              <option value="">—</option>{Object.entries(USOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select> },
+            { titulo: 'Saldo en Xero', derecha: true, celda: (b) => b.saldo == null ? '—' : `${b.moneda === 'USD' ? 'US$' : 'S/'} ${Number(b.saldo).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
+          ]} />
+        <Nota>El saldo es el de Xero ({cuando(bancos.data?.find((b) => b.actualizado_en)?.actualizado_en ?? null)}): es tan actual como lo conciliado en Xero. Se actualiza cada hora. Solo las cuentas marcadas se ven en el sistema; operativas y caja suman como disponible.</Nota>
+        <MensajeError error={actualizar.error ?? elegir.error} />
       </Card>}
     </div>
   )

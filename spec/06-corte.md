@@ -69,6 +69,9 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
 - ⬜ Confirmar con el contador las cuentas de ingreso de D-34 (tabla `xero_cuenta_venta`).
 - ⬜ En Xero, borrar los borradores "PRUEBA-…" creados desde la copia y archivar los contactos "PRUEBA …".
 
+- ⬜ **049 · PDF como adjunto en Xero, Kommo a 704122 y saldos de bancos (R-74, R-76, D-38)**; publicar de nuevo
+  `xero` y `xero-sync`. La selección de bancos viene en la migración (misma organización de Xero).
+
 ## 5. App
 - ⬜ **Monedas a la vista (R-08)** en el original: selector "Ver en US$ | S/", cada documento en su moneda con su
   equivalente, filtro por moneda en emitidos y recibidos, y por cobrar / por pagar con subtotal por moneda.

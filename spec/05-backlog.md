@@ -71,3 +71,4 @@ prueba y la vista previa fue validada por el dueño de producto.
 - ⬜ Tipo de recibo y forma de pago de la planilla como catálogos (hoy texto con sugerencias)
 - ✅ Ventas y Facturación: periodo por mes, año o toda la historia, y búsqueda en toda la historia; Clientes busca también entre los inactivos · ⬜ pulir la estética del selector de periodo
 - ⬜ **Recordatorio por correo de lo por facturar (R-75)** a la administradora, junto con el envío de correos (avisos al financista, resumen semanal a la CEO).
+- ⬜ **Al final, con Nubefact:** lectura de PDF con IA (comprobantes emitidos y recibidos: número, RUC, razón social, montos) — requiere la clave `ANTHROPIC_API_KEY` en los secretos de Supabase.

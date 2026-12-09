@@ -2,7 +2,8 @@
 // POST { accion: 'iniciar' }      → dirección de autorización de Xero (vuelve por xero-callback)
 // POST { accion: 'probar' }       → consulta la organización conectada en Xero
 // POST { accion: 'desconectar' }  → revoca el token en Xero y lo borra
-import { CORS, RETORNO, SCOPES, acceso, administrador, configurado, fallo, responder, revocar, rpc, xero } from '../_shared/xero.ts'
+// POST { accion: 'bancos' }       → trae ahora los saldos de las cuentas bancarias (R-76)
+import { CORS, RETORNO, SCOPES, acceso, actualizarBancos, administrador, configurado, fallo, responder, revocar, rpc, xero } from '../_shared/xero.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
@@ -29,6 +30,7 @@ Deno.serve(async (req) => {
       const o = org?.[0] ?? {}
       return responder({ organizacion: o.Name, moneda: o.BaseCurrency, pais: o.CountryCode })
     }
+    if (p.accion === 'bancos') return responder(await actualizarBancos(await acceso()))
     if (p.accion === 'desconectar') {
       const cred = ((await rpc('xero_credencial')) as Record<string, unknown>[] | null)?.[0]
       if (cred) await revocar(String(cred.refresh_token)).catch(() => {})

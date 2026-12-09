@@ -1,11 +1,14 @@
 // R-74: lleva a Xero las facturas emitidas que la base dejó pendientes (xero_facturas_pendientes).
+// También adjunta a cada factura de Xero el PDF del comprobante (R-74) y, con { accion: 'bancos' }, trae los
+// saldos de las cuentas bancarias (R-76, cada hora).
 // La llama la base cada minuto si hay pendientes (pg_cron + pg_net, D-34) con el token guardado en Vault;
 // se publica sin sesión y se protege con ese token. La base arma cada factura; aquí solo se resuelve el
 // contacto en Xero, se envía y se guarda el resultado. Nada se envía dos veces: antes de crear se busca
 // la factura por su número.
-import { acceso, responder, rpc, textoDe, xero } from '../_shared/xero.ts'
+import { acceso, actualizarBancos, adjuntar, responder, rpc, textoDe, xero } from '../_shared/xero.ts'
 
 type Acceso = { token: string; tenant: string }
+type Adjunto = { documento: number; xero_id: string; ruta: string; nombre: string }
 type Doc = { documento: number; ruc: string | null; contacto: string; sin_cuenta: string | null; factura: Record<string, unknown> }
 const comillas = (t: string) => t.replace(/"/g, '\\"')
 
@@ -28,8 +31,13 @@ async function contacto(a: Acceso, ruc: string | null, nombre: string) {
 Deno.serve(async (req) => {
   const token = req.headers.get('x-sync-token') ?? ''
   if (!token || (await rpc('xero_sync_autorizado', { p_token: token })) !== true) return responder({ error: 'No autorizado' }, 401)
+  const p = (await req.json().catch(() => ({}))) as Record<string, unknown>
+  if (p.accion === 'bancos') {
+    try { return responder(await actualizarBancos(await acceso())) } catch (e) { return responder({ error: (e as Error).message }, 502) }
+  }
   const docs = ((await rpc('xero_facturas_pendientes', { p_limite: 10 })) ?? []) as Doc[]
-  if (!docs.length) return responder({ procesados: 0 })
+  const adjuntos = ((await rpc('xero_adjuntos_pendientes', { p_limite: 10 })) ?? []) as Adjunto[]
+  if (!docs.length && !adjuntos.length) return responder({ procesados: 0 })
 
   let a: Acceso
   try { a = await acceso() } catch (e) {
@@ -53,6 +61,18 @@ Deno.serve(async (req) => {
       const msg = (e as Error).message || textoDe(e)
       await rpc('xero_documento_resultado', { p_documento: d.documento, p_ok: false, p_xero_id: null, p_numero: null, p_estado: null, p_error: msg })
       resultado.push({ documento: d.documento, error: msg })
+    }
+  }
+  // R-74: el PDF del comprobante, adjunto a su factura en Xero (también los de facturas que se acaban de enviar)
+  for (const x of [...adjuntos, ...(docs.length ? ((await rpc('xero_adjuntos_pendientes', { p_limite: 10 })) ?? []) as Adjunto[] : [])]
+    .filter((x, i, l) => l.findIndex((y) => y.documento === x.documento) === i)) {
+    try {
+      await adjuntar(a, 'comprobantes', x.ruta, x.xero_id, x.nombre)
+      await rpc('xero_adjunto_resultado', { p_documento: x.documento, p_ruta: x.ruta, p_ok: true, p_error: null })
+      resultado.push({ documento: x.documento, adjunto: x.nombre })
+    } catch (e) {
+      await rpc('xero_adjunto_resultado', { p_documento: x.documento, p_ruta: x.ruta, p_ok: false, p_error: (e as Error).message })
+      resultado.push({ documento: x.documento, error_adjunto: (e as Error).message })
     }
   }
   return responder({ procesados: docs.length, resultado })

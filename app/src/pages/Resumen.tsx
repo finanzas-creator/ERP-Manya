@@ -8,6 +8,7 @@ import { puedeOperar, useRol } from '../lib/sesion'
 import { Barras, Card, Estado, Kpi, Nota, Panel, Renglon, Select, Tabla, Titulo } from '../components/ui'
 import type { Fila } from '../lib/db'
 import UltimaCarga from '../components/UltimaCarga'
+import { useVerEn } from '../lib/moneda'
 
 type Mes = Fila<'v_kpi_mes'>
 type Detalle = 'ventas' | 'ingresos' | 'gp' | 'cobrado' | 'facturado'
@@ -84,6 +85,8 @@ export default function Resumen() {
         <Kpi label="Ingreso cobrado" valor={soles(c.ingreso_pen)} onClick={() => setDetalle('cobrado')}
           detalle={`${usd(c.ingreso_usd)} · sin IGV ni pauta, base caja`} />
       </div>
+
+      <SaldosBancos />
 
       <Card titulo="Cuentas por cobrar · hoy" className="mt-4">
         <div className="grid gap-4 p-4 md:grid-cols-4">
@@ -231,6 +234,30 @@ function Morosos({ onCliente }: { onCliente?: (id: string) => void }) {
           { titulo: 'Estado', celda: (m) => <Estado valor={m.estado_gestion} /> },
         ]} />
       <Nota>La gestión se registra desde Cobranza (botón Gestión) o desde la ficha del cliente.</Nota>
+    </Card>
+  )
+}
+
+/** R-76: saldos de las cuentas bancarias elegidas, según Xero. Disponible = operativas y caja; detracciones y
+ *  pauta aparte (no se usan para operar). */
+function SaldosBancos() {
+  const { fmt, enVista } = useVerEn()
+  const { data } = useQuery({ queryKey: ['bancos-saldo'], queryFn: async () => ok(await supabase.from('v_banco_saldo').select('*').order('empresa_id').order('uso').order('nombre')) })
+  if (!data?.length) return null
+  const suma = (f: (b: Fila<'v_banco_saldo'>) => boolean) => enVista(data.filter(f).reduce((t, b) => t + (b.saldo_usd ?? 0), 0), 'USD')
+  const empresas = [...new Map(data.map((b) => [b.empresa_id, b.empresa])).entries()]
+  const al = data.map((b) => b.actualizado_en).filter(Boolean).sort().at(-1)
+  return (
+    <Card titulo="Saldos en bancos · según Xero" className="mt-4">
+      <div className="grid gap-4 p-4 md:grid-cols-4">
+        {empresas.map(([id, nombre]) => (
+          <Mirada key={id} color="var(--series-1)" titulo={`Disponible · ${nombre}`} valor={fmt(suma((b) => b.empresa_id === id && !!b.disponible))}
+            texto={data.filter((b) => b.empresa_id === id && b.disponible).map((b) => `${b.nombre}: ${b.moneda === 'USD' ? 'US$' : 'S/'} ${Math.round(b.saldo ?? 0).toLocaleString('es-PE')}`).join(' · ')} />))}
+        <Mirada color="var(--text-2)" titulo="Detracciones (BN)" valor={fmt(suma((b) => b.uso === 'detracciones'))}
+          texto="solo para pagar impuestos" />
+        <Mirada color="var(--text-2)" titulo="Cuenta de pauta" valor={fmt(suma((b) => b.uso === 'pauta'))} texto="exclusiva para pagar pauta" />
+      </div>
+      <Nota>Saldo en Xero al {al ? new Date(al).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}: es tan actual como lo conciliado en Xero (R-76).</Nota>
     </Card>
   )
 }

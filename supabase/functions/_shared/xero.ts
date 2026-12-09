@@ -105,3 +105,39 @@ export async function xero(ruta: string, a: { token: string; tenant: string }, m
   if (!r.ok) throw new Error(`Xero ${ruta}: ${textoDe(datos) || r.status}`)
   return datos as Json
 }
+
+/** R-74: adjunta un archivo de Storage (carpeta privada) a una factura o bill de Xero. */
+export async function adjuntar(a: { token: string; tenant: string }, carpeta: string, ruta: string, invoiceId: string, nombre: string) {
+  const f = await fetch(`${BASE}/storage/v1/object/${carpeta}/${ruta.split('/').map(encodeURIComponent).join('/')}`, {
+    headers: { apikey: SERVICIO, Authorization: `Bearer ${SERVICIO}` },
+  })
+  if (!f.ok) throw new Error(`No se pudo leer el archivo guardado (${f.status})`)
+  const bytes = new Uint8Array(await f.arrayBuffer())
+  const r = await fetch(`https://api.xero.com/api.xro/2.0/Invoices/${invoiceId}/Attachments/${encodeURIComponent(nombre)}`, {
+    method: 'PUT', body: bytes,
+    headers: { Authorization: `Bearer ${a.token}`, 'xero-tenant-id': a.tenant, Accept: 'application/json',
+      'Content-Type': f.headers.get('Content-Type') ?? 'application/pdf' },
+  })
+  if (!r.ok) throw new Error(`Xero adjunto: ${textoDe(await leer(r)) || r.status}`)
+}
+
+/** R-76: saldo de cada cuenta bancaria de Xero (informe de bancos al día de hoy en Lima) → xero_banco. */
+export async function actualizarBancos(a: { token: string; tenant: string }) {
+  const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10)
+  const cuentas = ((await xero(`Accounts?where=${encodeURIComponent('Type=="BANK"')}`, a)).Accounts ?? []) as Json[]
+  const informe = ((await xero(`Reports/BankSummary?fromDate=${hoy}&toDate=${hoy}`, a)).Reports as Json[])?.[0] ?? {}
+  type Fila = { RowType?: string; Cells?: { Value?: string; Attributes?: { Id?: string; Value?: string }[] }[]; Rows?: Fila[] }
+  const filas = (informe.Rows ?? []) as Fila[]
+  const titulos = filas.find((f) => f.RowType === 'Header')?.Cells?.map((c) => String(c.Value ?? '')) ?? []
+  const iCierre = Math.max(titulos.findIndex((t) => /closing/i.test(t)), 0) || titulos.length - 1
+  const saldo = new Map<string, number>()
+  for (const f of filas.flatMap((s) => s.Rows ?? [])) {
+    const id = f.Cells?.[0]?.Attributes?.find((x) => /account/i.test(String(x.Id)))?.Value
+    const v = f.Cells?.[iCierre]?.Value
+    if (f.RowType === 'Row' && id && v !== undefined) saldo.set(id, Number(String(v).replace(/,/g, '')))
+  }
+  const bancos = cuentas.map((c) => ({ account_id: c.AccountID, nombre: c.Name, codigo: c.Code ?? '', moneda: c.CurrencyCode,
+    saldo: saldo.get(String(c.AccountID)) ?? 0 }))
+  await rpc('xero_bancos_guardar', { p_bancos: bancos, p_al: hoy })
+  return { cuentas: bancos.length, al: hoy }
+}
