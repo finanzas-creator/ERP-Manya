@@ -6,6 +6,7 @@
 -- ---------------------------------------------------------------- columnas que se escriben (catálogo)
 -- Columna (0 = A) de cada pestaña: el campo de la vista que la llena y si se reescribe en una fila que ya
 -- existía; las de fórmula por fila se copian de la fila modelo (las ArrayFormula de columna no se tocan).
+-- Plan: F total, N pago al banco, O pago de detracción (pagos a cuentas BN), S estado de detracción, U estado.
 create table sheet_columna (
   hoja          text not null check (hoja in ('Contratos', 'Plan de facturacion', 'Pagos de facturas')),
   columna       smallint not null,
@@ -27,7 +28,8 @@ insert into sheet_columna (hoja, columna, campo, en_existente) values
   ('Plan de facturacion', 8, 'i_numero', true), ('Plan de facturacion', 9, 'j_limite_contrato', true),
   ('Plan de facturacion', 10, 'k_limite_cliente', true), ('Plan de facturacion', 11, 'l_pct_detraccion', true),
   ('Plan de facturacion', 19, 't_detraccion_ingresada', false), ('Plan de facturacion', 26, 'aa_ultimo_pago', true),
-  ('Plan de facturacion', 5, null, false), ('Plan de facturacion', 13, null, false), ('Plan de facturacion', 18, null, false),
+  ('Plan de facturacion', 5, null, false), ('Plan de facturacion', 13, null, false), ('Plan de facturacion', 14, null, false),
+  ('Plan de facturacion', 18, null, false),
   ('Plan de facturacion', 20, null, false),
   ('Pagos de facturas', 0, 'a_codigo', true), ('Pagos de facturas', 1, 'b_fecha', true), ('Pagos de facturas', 2, 'c_monto', true),
   ('Pagos de facturas', 3, 'd_tc', true), ('Pagos de facturas', 5, 'f_banco', true),

@@ -31,7 +31,12 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
 - ⬜ **Cambiar la fuente:** `update config set datos_desde_sheet = false` (decisión del dueño de producto).
 - ⬜ **Tareas programadas:** apagar "Actualiza el ERP desde el sheet" (R-71) y crear la que escribe en el
   sheet original (o la escritura en segundos, abajo).
-- ⬜ **Proteger las pestañas espejo** del sheet original (nadie las edita a mano, R-72).
+- ⬜ **Proteger las pestañas espejo** del sheet original (nadie las edita a mano, R-72). Usar **vistas de filtro**
+  en vez de filtros: con un filtro que oculta filas, Google rechaza copiar formato y fórmulas a la fila nueva.
+- ⬜ **Fórmula "Pago de detracción" (columna O del plan) en el sheet original:** falta desde la fila 5650 (la de la
+  fila 5649 no se arrastró). Sin ella el sheet muestra como pendiente la detracción ya pagada al BN. Arrastrarla
+  hasta la última fila antes del corte (la fila modelo debe tenerla: el sistema copia de ahí las fórmulas,
+  incluida la O desde el 9/12). En la copia se completó a mano el 9/12.
 
 ## 3. Escritura al sheet en segundos (D-37; probada en la copia el 9/12)
 - ⬜ **047 · Espejo en segundos:** el plan de escritura en la base (`sheet_planear`, `sheet_confirmar`,
