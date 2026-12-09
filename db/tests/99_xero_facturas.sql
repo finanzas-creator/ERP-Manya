@@ -1,7 +1,7 @@
 -- R-74: facturas emitidas → Xero (lo que se envía lo arma la base).
 insert into usuario (id, email, rol) values ('00000000-0000-0000-0000-0000000000f9', 'admin-xf@manya.pe', 'admin');
 select xero_guardar_conexion('t-1', 'Templates', '00000000-0000-0000-0000-0000000000f9', 'r-1', 'offline_access');
-update xero_conexion set empresa_id = (select id from empresa where nombre = 'Templates');
+update xero_conexion set empresas = array[(select id from empresa where nombre = 'Templates')];
 do $$
 declare q uuid; c1 uuid; c2 uuid; c3 uuid; c0 uuid; p jsonb;
 begin
@@ -47,4 +47,21 @@ begin
   perform xero_documento_resultado((select id from xero_documento where comprobante_id = c1), true, 'x-1', 'E001-9001', 'AUTHORISED', null);
   assert not exists (select 1 from jsonb_array_elements(xero_facturas_pendientes()) f
                      where (f->>'documento')::bigint = (select id from xero_documento where comprobante_id = c1)), 'R-74 nada se envía dos veces';
+end $$;
+
+-- Templates y Manya Media en la misma organización: Manya Media se envía con el prefijo "MM "
+update config set xero_modo_prueba = true;
+update empresa set prefijo_sheet = 'MM ' where nombre = 'Manya Media';
+update xero_conexion set empresas = (select array_agg(id) from empresa);
+do $$
+declare q uuid; c uuid; p jsonb;
+begin
+  select id into q from cuota where comprobante_id is null and anulado_en is null limit 1;
+  insert into comprobante (empresa_id, tipo, serie_numero, fecha_emision) values
+    ((select id from empresa where nombre = 'Manya Media'), 'factura', 'E001-9003', '2026-12-08') returning id into c;
+  update cuota set comprobante_id = c where id = q;
+  select f into p from jsonb_array_elements(xero_facturas_pendientes(50)) f
+  where (f->>'documento')::bigint = (select id from xero_documento where comprobante_id = c);
+  assert p is not null, 'R-74 Manya Media se encola cuando está en la organización';
+  assert p #>> '{factura,InvoiceNumber}' = 'PRUEBA-MM E001-9003', format('R-74 prefijo MM: %s', p #>> '{factura,InvoiceNumber}');
 end $$;

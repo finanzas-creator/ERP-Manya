@@ -16,6 +16,9 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
 - ✅ **Escritor al sheet** (`etl/hacia_sheet.py`, no se publica: lo corre la tarea): ocupa primero la fila libre
   y copia el formato de la fila modelo (fechas como fecha). Vale para copia y original.
 
+- ⬜ **045 · Ventas en soles en el sheet (R-72, R-06).** El sheet lleva contratos y plan en USD: una venta en
+  soles se escribe convertida con el TC de su mes y sus pagos en soles con ese TC. Aplicarla después de 040.
+
 ## 2. Sistema como fuente y sheet espejo (R-72, D-31, D-32)
 - ⬜ **040 · Escritor al sheet** (`fila_sheet`, `sheet_destino`, cola `sheet_pendiente`, vistas `v_sheet_*`,
   `comparar_espejo`). Aplicarlo con `datos_desde_sheet` todavía en *sí*: no encola nada hasta el corte.
@@ -45,6 +48,8 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
 - ⬜ **044 · Facturas emitidas → Xero (R-74, D-34)**, función `xero-sync` (`--sin-sesion`) y en Vault del original
   `proyecto_url` (https://eiygcmpsbopcgfgnxwhr.supabase.co) y `xero_sync_token` (aleatorio). Aplicarla **después
   de apagar la carga desde el sheet** (vacía las tablas que usa). Elegir la empresa (Templates) en Integraciones.
+- ⬜ **046 · Templates y Manya Media en la misma organización de Xero:** marcar las dos empresas en
+  Integraciones; las de Manya Media van con el prefijo "MM ".
 - ⬜ `update config set xero_modo_prueba = false` en el original (facturas aprobadas con su número real).
 - ⬜ Confirmar con el contador las cuentas de ingreso de D-34 (tabla `xero_cuenta_venta`).
 - ⬜ En Xero, borrar los borradores "PRUEBA-…" creados desde la copia y archivar los contactos "PRUEBA …".

@@ -36,6 +36,9 @@ begin
     where q2.anulado_en is null and v2.anulado_en is null;
   insert into carga.pago select p.* from public.pago p join public.cuota q2 on q2.id = p.cuota_id
     join public.venta v2 on v2.id = q2.venta_id where p.anulado_en is null and q2.anulado_en is null and v2.anulado_en is null;
+  -- el sheet lleva contratos y plan en USD (R-06): las ventas en soles aparecen convertidas
+  update carga.cuota q2 set monto_neto = a_usd(q2.monto_neto, v2.moneda, v2.fecha_contrato) from carga.venta v2 where v2.id = q2.venta_id;
+  update carga.venta set monto_neto = a_usd(monto_neto, moneda, fecha_contrato), moneda = 'USD';
   dif := comparar_espejo();
   assert dif = '{"ventas": [], "cuotas": [], "pagos": []}'::jsonb, format('R-72 sin diferencias: %s', dif);
   -- …y una diferencia de monto o una fila que falta se detectan

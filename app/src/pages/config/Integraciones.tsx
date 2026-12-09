@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DEV_AUTH, ok, supabase } from '../../lib/supabase'
-import { Boton, Card, Estado, MensajeError, Nota, Select, Tabla } from '../../components/ui'
+import { Boton, Card, Estado, MensajeError, Nota, Tabla } from '../../components/ui'
 
 type Conexion = { organizacion: string; conectado_en: string; conectado_por: string | null; renovado_en: string | null
-  estado: 'activa' | 'caida'; caida_en: string | null; caida_error: string | null; empresa_id: number | null; empresa: string | null }
+  estado: 'activa' | 'caida'; caida_en: string | null; caida_error: string | null; empresas: number[] }
 type Envio = { id: number; comprobante_id: string; estado: string; xero_numero: string | null; xero_estado: string | null
   ultimo_error: string | null; intentos: number; creado_en: string; enviado_en: string | null }
 
@@ -40,7 +40,7 @@ export default function Integraciones() {
     onSuccess: () => { setAviso('Xero quedó desconectado.'); qc.invalidateQueries({ queryKey: ['xero'] }) } })
   const c = con.data
   const empresas = useQuery({ queryKey: ['empresas'], queryFn: async () => ok(await supabase.from('empresa').select('id, nombre').order('id')) })
-  const asignar = useMutation({ mutationFn: async (id: number) => ok(await supabase.rpc('xero_asignar_empresa', { p_empresa: id })),
+  const asignar = useMutation({ mutationFn: async (ids: number[]) => ok(await supabase.rpc('xero_asignar_empresas', { p_empresas: ids })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['xero'] }) })
   // R-74: últimos envíos de facturas a Xero
   const envios = useQuery({ queryKey: ['xero-envios'], enabled: !!c, refetchInterval: 30000, queryFn: async () =>
@@ -58,11 +58,12 @@ export default function Integraciones() {
             <dt className="text-[var(--texto-2)]">Organización</dt><dd className="font-medium">{c.organizacion}</dd>
             <dt className="text-[var(--texto-2)]">Conectada por</dt><dd>{c.conectado_por ?? '—'} · {cuando(c.conectado_en)}</dd>
             <dt className="text-[var(--texto-2)]">Última renovación</dt><dd>{cuando(c.renovado_en)}</dd>
-            <dt className="text-[var(--texto-2)]">Empresa en el ERP</dt><dd>
-              <Select value={c.empresa_id ?? ''} onChange={(e) => asignar.mutate(Number(e.target.value))}>
-                <option value="">Elegir… (sin empresa no se envían facturas)</option>
-                {empresas.data?.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-              </Select></dd>
+            <dt className="text-[var(--texto-2)]">Empresas que lleva</dt><dd className="flex flex-wrap gap-3">
+              {empresas.data?.map((e) => <label key={e.id} className="inline-flex items-center gap-1.5">
+                <input type="checkbox" checked={c.empresas.includes(e.id)} disabled={asignar.isPending}
+                  onChange={(ev) => asignar.mutate(ev.target.checked ? [...c.empresas, e.id] : c.empresas.filter((x) => x !== e.id))} />
+                {e.nombre}</label>)}
+              {!c.empresas.length && <span className="text-[var(--texto-2)]">Marca al menos una: sin empresas no se envían facturas.</span>}</dd>
             {c.estado === 'caida' && <><dt className="text-[var(--texto-2)]">Error</dt><dd>{c.caida_error} · {cuando(c.caida_en)}</dd></>}
           </dl>
         ) : <p className="text-sm">El ERP aún no está conectado a Xero. Al conectar, entras con tu usuario de Xero y eliges la organización.</p>}
