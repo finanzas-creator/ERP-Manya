@@ -8,7 +8,7 @@
 import { acceso, actualizarBancos, adjuntar, responder, rpc, textoDe, xero } from '../_shared/xero.ts'
 
 type Acceso = { token: string; tenant: string }
-type Adjunto = { documento: number; xero_id: string; ruta: string; nombre: string }
+type Adjunto = { documento: number; xero_id: string; ruta: string; nombre: string; carpeta: string }
 type Doc = { documento: number; ruc: string | null; contacto: string; sin_cuenta: string | null; factura: Record<string, unknown> }
 const comillas = (t: string) => t.replace(/"/g, '\\"')
 
@@ -35,7 +35,9 @@ Deno.serve(async (req) => {
   if (p.accion === 'bancos') {
     try { return responder(await actualizarBancos(await acceso())) } catch (e) { return responder({ error: (e as Error).message }, 502) }
   }
-  const docs = ((await rpc('xero_facturas_pendientes', { p_limite: 10 })) ?? []) as Doc[]
+  // Facturas emitidas (R-74) y bills de comprobantes recibidos aprobados (R-77): la misma cola y el mismo envío.
+  const docs = [...((await rpc('xero_facturas_pendientes', { p_limite: 10 })) ?? []) as Doc[],
+                ...((await rpc('xero_bills_pendientes', { p_limite: 10 })) ?? []) as Doc[]]
   const adjuntos = ((await rpc('xero_adjuntos_pendientes', { p_limite: 10 })) ?? []) as Adjunto[]
   if (!docs.length && !adjuntos.length) return responder({ procesados: 0 })
 
@@ -49,10 +51,14 @@ Deno.serve(async (req) => {
     try {
       if (d.sin_cuenta) throw new Error(`Falta la cuenta de ingreso de Xero para: ${d.sin_cuenta} (Configuración → Integraciones).`)
       const numero = String(d.factura.InvoiceNumber)
-      const previa = ((await xero(`Invoices?where=${encodeURIComponent(`Type=="ACCREC" AND InvoiceNumber=="${comillas(numero)}"`)}`, a))
+      const tipo = String(d.factura.Type)
+      const contactId = await contacto(a, d.ruc, d.contacto)
+      // nada se envía dos veces: se busca antes por número (en los bills, el número es del proveedor)
+      const filtro = `Type=="${tipo}" AND InvoiceNumber=="${comillas(numero)}"` + (tipo === 'ACCPAY' ? ` AND Contact.ContactID==guid("${contactId}")` : '')
+      const previa = ((await xero(`Invoices?where=${encodeURIComponent(filtro)}`, a))
         .Invoices as Record<string, string>[] ?? []).find((i) => i.Status !== 'DELETED' && i.Status !== 'VOIDED')
       const inv = previa ?? ((await xero('Invoices', a, 'POST', {
-        Invoices: [{ ...d.factura, Contact: { ContactID: await contacto(a, d.ruc, d.contacto) } }],
+        Invoices: [{ ...d.factura, Contact: { ContactID: contactId } }],
       })).Invoices as Record<string, string>[])[0]
       await rpc('xero_documento_resultado', { p_documento: d.documento, p_ok: true, p_xero_id: inv.InvoiceID,
         p_numero: inv.InvoiceNumber, p_estado: inv.Status, p_error: null })
@@ -67,7 +73,7 @@ Deno.serve(async (req) => {
   for (const x of [...adjuntos, ...(docs.length ? ((await rpc('xero_adjuntos_pendientes', { p_limite: 10 })) ?? []) as Adjunto[] : [])]
     .filter((x, i, l) => l.findIndex((y) => y.documento === x.documento) === i)) {
     try {
-      await adjuntar(a, 'comprobantes', x.ruta, x.xero_id, x.nombre)
+      await adjuntar(a, x.carpeta ?? 'comprobantes', x.ruta, x.xero_id, x.nombre)
       await rpc('xero_adjunto_resultado', { p_documento: x.documento, p_ruta: x.ruta, p_ok: true, p_error: null })
       resultado.push({ documento: x.documento, adjunto: x.nombre })
     } catch (e) {

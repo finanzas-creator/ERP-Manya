@@ -25,6 +25,12 @@ export const ESTADOS: Record<string, { label: string; tono: Tono }> = {
   // comprobante (R-27, R-81)
   sin_efecto: { label: 'Sin efecto (NC)', tono: 'neutral' },
   anulado: { label: 'Anulado', tono: 'neutral' },
+  // comprobante recibido (R-77); 'anulado' usa la etiqueta de arriba
+  por_aprobar: { label: 'Por aprobar', tono: 'info' },
+  por_pagar: { label: 'Por pagar', tono: 'warning' },
+  pago_parcial: { label: 'Pago parcial', tono: 'warning' },
+  vencido: { label: 'Vencido', tono: 'critical' },
+  pagado: { label: 'Pagado', tono: 'good' },
   // gestión de cobranza (R-38)
   sin_gestion: { label: 'Sin gestión', tono: 'critical' },
   compromiso_incumplido: { label: 'Compromiso incumplido', tono: 'critical' },

@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 
-// Carpetas privadas de Supabase Storage (las crean las migraciones 023 y 028).
-export type Carpeta = 'constancias' | 'comprobantes'
+// Carpetas privadas de Supabase Storage (las crean las migraciones 023, 028 y 051).
+export type Carpeta = 'constancias' | 'comprobantes' | 'recibidos'
 
 /** Sube un archivo y devuelve su ruta (se guarda en la tabla del documento). */
 export async function subirArchivo(carpeta: Carpeta, prefijo: string, archivo: File) {

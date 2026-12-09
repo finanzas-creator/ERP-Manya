@@ -5,7 +5,7 @@ import { Boton, Card, Estado, MensajeError, Nota, Tabla } from '../../components
 
 type Conexion = { organizacion: string; conectado_en: string; conectado_por: string | null; renovado_en: string | null
   estado: 'activa' | 'caida'; caida_en: string | null; caida_error: string | null; empresas: number[] }
-type Envio = { id: number; comprobante_id: string; estado: string; xero_numero: string | null; xero_estado: string | null
+type Envio = { id: number; comprobante_id: string | null; documento_recibido_id: string | null; estado: string; xero_numero: string | null; xero_estado: string | null
   ultimo_error: string | null; intentos: number; creado_en: string; enviado_en: string | null
   adjunto_ruta: string | null; adjunto_error: string | null }
 type Banco = { account_id: string; nombre: string; codigo: string | null; moneda: string | null; empresa_id: number | null
@@ -51,8 +51,13 @@ export default function Integraciones() {
     ok(await supabase.from('xero_documento').select('*').order('id', { ascending: false }).limit(20)) as unknown as Envio[] })
   const facturas = useQuery({ queryKey: ['xero-envios-facturas', envios.data?.map((e) => e.id).join()], enabled: !!envios.data?.length,
     queryFn: async () => ok(await supabase.from('v_facturacion').select('id, serie_numero, cliente, total, moneda')
-      .in('id', envios.data!.map((e) => e.comprobante_id))) })
-  const factura = (id: string) => facturas.data?.find((f) => f.id === id)
+      .in('id', envios.data!.map((e) => e.comprobante_id).filter((x): x is string => !!x))) })
+  const recibidos = useQuery({ queryKey: ['xero-envios-recibidos', envios.data?.map((e) => e.id).join()], enabled: !!envios.data?.length,
+    queryFn: async () => ok(await supabase.from('v_documento_recibido').select('id, numero, proveedor')
+      .in('id', envios.data!.map((e) => e.documento_recibido_id).filter((x): x is string => !!x))) })
+  const factura = (e: Envio) => e.comprobante_id
+    ? (({ serie_numero, cliente }) => ({ numero: serie_numero, quien: cliente }))(facturas.data?.find((f) => f.id === e.comprobante_id) ?? { serie_numero: '…', cliente: '' })
+    : (({ numero, proveedor }) => ({ numero: `Bill ${numero}`, quien: proveedor }))(recibidos.data?.find((r) => r.id === e.documento_recibido_id) ?? { numero: '…', proveedor: '' })
   // R-76: cuentas bancarias de Xero, cuáles se ven en el sistema y su saldo
   const bancos = useQuery({ queryKey: ['xero-bancos'], enabled: !!c, queryFn: async () =>
     ok(await supabase.from('v_xero_banco').select('*').order('mostrar', { ascending: false }).order('empresa_id').order('nombre')) as unknown as Banco[] })
@@ -91,11 +96,11 @@ export default function Integraciones() {
         {errorVuelta && !c && <div className="mt-3"><MensajeError error={new Error(errorVuelta)} /></div>}
         <MensajeError error={conectar.error ?? probar.error ?? desconectar.error ?? asignar.error} />
       </Card>
-      {c && <Card titulo="Facturas enviadas a Xero">
+      {c && <Card titulo="Enviado a Xero (facturas y bills)">
         <Tabla compacta filas={envios.data ?? []} clave={(e) => String(e.id)} vacio="Aún no se ha enviado ninguna factura"
           columnas={[
-            { titulo: 'Factura', celda: (e) => factura(e.comprobante_id)?.serie_numero ?? '…' },
-            { titulo: 'Cliente', celda: (e) => factura(e.comprobante_id)?.cliente ?? '' },
+            { titulo: 'Documento', celda: (e) => factura(e).numero ?? '…' },
+            { titulo: 'Cliente / proveedor', celda: (e) => factura(e).quien ?? '' },
             { titulo: 'En Xero', celda: (e) => e.estado === 'enviado' ? `${e.xero_numero} · ${e.xero_estado === 'DRAFT' ? 'borrador' : 'aprobada'}`
               : e.estado === 'pendiente' ? 'pendiente' : `error: ${e.ultimo_error ?? ''}` },
             { titulo: 'PDF', celda: (e) => e.adjunto_ruta ? 'adjuntado' : e.adjunto_error ? `error: ${e.adjunto_error}` : '—' },

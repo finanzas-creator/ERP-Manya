@@ -124,7 +124,11 @@ export async function adjuntar(a: { token: string; tenant: string }, carpeta: st
 /** R-76: saldo de cada cuenta bancaria de Xero (informe de bancos al día de hoy en Lima, en moneda base) → xero_banco. */
 export async function actualizarBancos(a: { token: string; tenant: string }) {
   const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10)
-  const cuentas = ((await xero(`Accounts?where=${encodeURIComponent('Type=="BANK"')}`, a)).Accounts ?? []) as Json[]
+  // Todo el plan de cuentas: los bancos para sus saldos y las demás para elegir la cuenta de cada gasto (R-77).
+  const todas = ((await xero('Accounts', a)).Accounts ?? []) as Json[]
+  await rpc('xero_cuentas_guardar', { p_cuentas: todas.filter((c) => c.Status === 'ACTIVE').map((c) => ({
+    codigo: c.Code ?? '', nombre: c.Name, tipo: c.Type, clase: c.Class, impuesto: c.TaxType })) })
+  const cuentas = todas.filter((c) => c.Type === 'BANK')
   const informe = ((await xero(`Reports/BankSummary?fromDate=${hoy}&toDate=${hoy}`, a)).Reports as Json[])?.[0] ?? {}
   type Fila = { RowType?: string; Cells?: { Value?: string; Attributes?: { Id?: string; Value?: string }[] }[]; Rows?: Fila[] }
   const filas = (informe.Rows ?? []) as Fila[]

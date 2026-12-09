@@ -28,6 +28,7 @@ sigue cargando desde el sheet (R-71).
 | ⬜ 048 | Venta nueva con equipo y partner obligatorios; comisión puede ser 0 (R-40) | 9/12 |
 | ⬜ 049 | PDF del comprobante como adjunto en Xero; Kommo a 704122; bancos elegidos (R-74, R-76, D-38) | 9/12 |
 | ⬜ 050 | Saldos de bancos como reflejo de Xero; dólares aproximados con el TC del mes (R-76, D-39) | 9/12 |
+| ⬜ 051 | Cuentas por pagar: comprobantes recibidos, aprobación, pagos con constancia, bill en Xero con su archivo (R-77) | 9/12 (falta la prueba del dueño con un PDF) |
 
 `python3 db/supabase.py eiygcmpsbopcgfgnxwhr db/migrations/0NN_….sql`, una por una. 040 se puede aplicar con
 `datos_desde_sheet` todavía en *sí* (no encola nada); 044 en adelante, **después de apagar la carga desde el
@@ -77,6 +78,7 @@ Todo esto ya está publicado y probado en https://manya-erp-copia.pages.dev:
 - ⬜ **Configuración → Integraciones**: Xero (conectar, empresas, facturas enviadas y su PDF) y **Bancos de Xero**
   (elegir cuentas, empresa, uso, saldo).
 - ⬜ **Resumen → "Saldos en bancos"**: disponible por empresa, detracciones y pauta aparte (R-76).
+- ⬜ **Por pagar** (menú Operación): registrar comprobante recibido con su archivo, aprobar, pagar con constancia (R-77).
 - ⬜ **Tema claro por defecto** con selector Claro/Oscuro; la franja de la copia ya no tapa los paneles.
 
 ## 6. Datos de prueba que NO pasan al original
