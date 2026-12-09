@@ -33,9 +33,15 @@ corrección y no cambia la fuente; al final, el cambio de fuente (D-32).
   sheet original (o la escritura en segundos, abajo).
 - ⬜ **Proteger las pestañas espejo** del sheet original (nadie las edita a mano, R-72).
 
-## 3. Escritura al sheet en segundos (pendiente de la cuenta de servicio de Google)
-- ⬜ Secreto `GOOGLE_SERVICE_ACCOUNT` en el original y el sheet original compartido como Editor con la
-  cuenta de servicio.
+## 3. Escritura al sheet en segundos (D-37; probada en la copia el 9/12)
+- ⬜ **047 · Espejo en segundos:** el plan de escritura en la base (`sheet_planear`, `sheet_confirmar`,
+  `sheet_verificar`, catálogo `sheet_columna`), cola con versión y disparo automático. Aplicarla después de 040 y 043.
+- ⬜ Función `sheet-sync` (`db/funciones.py eiygcmpsbopcgfgnxwhr sheet-sync --sin-sesion`).
+- ⬜ Secreto `GOOGLE_SERVICE_ACCOUNT` en el original (el mismo JSON de la copia) y el **sheet original** compartido
+  como Editor con `erp-sheet@manya-erp.iam.gserviceaccount.com` (sin notificar).
+- ⬜ En Vault del original `proyecto_url` y `xero_sync_token` (los usa también Xero, sección 4).
+- ⬜ `update config set sheet_en_segundos = true` en el original, recién después de cambiar la fuente.
+- ⬜ Apagar las tareas programadas que escriben cada hora (ya no hacen falta).
 
 ## 4. Xero (R-73, D-33)
 - ⬜ **041 · Conexión con Xero** (tablas, Vault, vista).
