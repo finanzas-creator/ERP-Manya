@@ -9,7 +9,8 @@ type Envio = { id: number; comprobante_id: string; estado: string; xero_numero: 
   ultimo_error: string | null; intentos: number; creado_en: string; enviado_en: string | null
   adjunto_ruta: string | null; adjunto_error: string | null }
 type Banco = { account_id: string; nombre: string; codigo: string | null; moneda: string | null; empresa_id: number | null
-  uso: string | null; mostrar: boolean; saldo: number | null; actualizado_en: string | null }
+  uso: string | null; mostrar: boolean; saldo: number | null; actualizado_en: string | null; calibrado_en: string | null }
+type Control = { account_id: string; tc_implicito: number | null; revisar: boolean | null }
 const USOS: Record<string, string> = { operativo: 'Operativa (disponible)', caja: 'Caja (disponible)', detracciones: 'Detracciones', pauta: 'Solo pauta' }
 
 const cuando = (iso: string | null) => iso
@@ -55,8 +56,22 @@ export default function Integraciones() {
   const factura = (id: string) => facturas.data?.find((f) => f.id === id)
   // R-76: cuentas bancarias de Xero, cuáles se ven en el sistema y su saldo
   const bancos = useQuery({ queryKey: ['xero-bancos'], enabled: !!c, queryFn: async () =>
-    ok(await supabase.from('xero_banco').select('*').order('mostrar', { ascending: false }).order('empresa_id').order('nombre')) as unknown as Banco[] })
+    ok(await supabase.from('v_xero_banco').select('*').order('mostrar', { ascending: false }).order('empresa_id').order('nombre')) as unknown as Banco[] })
   const actualizar = useMutation({ mutationFn: () => funcionXero('bancos'), onSuccess: () => qc.invalidateQueries() })
+  const control = useQuery({ queryKey: ['xero-bancos-control', bancos.data?.length], enabled: !!bancos.data?.length, queryFn: async () =>
+    ok(await supabase.from('v_xero_banco_control').select('account_id, tc_implicito, revisar')) as unknown as Control[] })
+  const ctrl = (id: string) => control.data?.find((x) => x.account_id === id)
+  // Cuentas en otra moneda: Xero no da en su API el saldo de apertura de las cuentas antiguas; se calibra una vez
+  // con el saldo que muestra Xero (R-76).
+  const calibrar = useMutation({
+    mutationFn: async (b: Banco) => {
+      const v = window.prompt(`Saldo de "${b.nombre}" que muestra Xero hoy, en ${b.moneda}:`)
+      if (v == null || v.trim() === '') return
+      const n = Number(v.replace(/,/g, ''))
+      if (!Number.isFinite(n)) throw new Error('Escribe solo el número, por ejemplo 1714.72')
+      ok(await supabase.rpc('xero_banco_calibrar', { p_account: b.account_id, p_saldo_xero: n }))
+    },
+    onSuccess: () => qc.invalidateQueries() })
   const elegir = useMutation({
     mutationFn: async ({ id, cambio }: { id: string; cambio: Partial<Pick<Banco, 'empresa_id' | 'uso' | 'mostrar'>> }) =>
       ok(await supabase.from('xero_banco').update(cambio).eq('account_id', id)),
@@ -115,10 +130,17 @@ export default function Integraciones() {
             { titulo: 'Uso', celda: (b) => <select className="rounded border border-line bg-s1 px-1 py-0.5 text-sm" value={b.uso ?? ''}
               onChange={(ev) => elegir.mutate({ id: b.account_id, cambio: { uso: ev.target.value || null, ...(ev.target.value ? {} : { mostrar: false }) } })}>
               <option value="">—</option>{Object.entries(USOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select> },
-            { titulo: 'Saldo en Xero', derecha: true, celda: (b) => b.saldo == null ? '—' : `${b.moneda === 'USD' ? 'US$' : 'S/'} ${Number(b.saldo).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
+            { titulo: 'Control', celda: (b) => {
+              const k = ctrl(b.account_id)
+              if (!k) return null
+              return <span className={`text-xs ${k.revisar ? 'text-critical' : 'text-[var(--texto-2)]'}`}>
+                TC {k.tc_implicito ?? '—'}{k.revisar ? ' · revisar' : ''}{' '}
+                <button className="underline" onClick={() => calibrar.mutate(b)}>{b.calibrado_en ? 'recalibrar' : 'calibrar'}</button></span>
+            } },
+            { titulo: 'Saldo en Xero', derecha: true, celda: (b) => b.saldo == null ? (b.mostrar ? 'calculando…' : '—') : `${b.moneda === 'USD' ? 'US$' : 'S/'} ${Number(b.saldo).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
           ]} />
-        <Nota>El saldo es el de Xero ({cuando(bancos.data?.find((b) => b.actualizado_en)?.actualizado_en ?? null)}): es tan actual como lo conciliado en Xero. Se actualiza cada hora. Solo las cuentas marcadas se ven en el sistema; operativas y caja suman como disponible.</Nota>
-        <MensajeError error={actualizar.error ?? elegir.error} />
+        <Nota>El saldo es el de Xero ({cuando(bancos.data?.find((b) => b.actualizado_en)?.actualizado_en ?? null)}): es tan actual como lo conciliado en Xero. Se actualiza cada hora. Solo las cuentas marcadas se ven en el sistema; operativas y caja suman como disponible. Las cuentas en dólares se arman con sus movimientos en dólares; "Control" es el tipo de cambio que implica cada una frente al saldo en soles de Xero: todas deben dar el mismo.</Nota>
+        <MensajeError error={actualizar.error ?? elegir.error ?? calibrar.error} />
       </Card>}
     </div>
   )

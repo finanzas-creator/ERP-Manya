@@ -12,12 +12,12 @@ alter table xero_documento
 create function xero_adjuntos_pendientes(p_limite int default 10) returns jsonb
 language sql security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object(
-           'documento', d.id, 'xero_id', d.xero_id, 'ruta', c.archivo_pdf,
-           'nombre', regexp_replace(coalesce(d.xero_numero, c.serie_numero, 'comprobante'), '[^A-Za-z0-9._-]+', '_', 'g') || '.pdf')), '[]')
-  from (select * from xero_documento
-        where estado = 'enviado' and xero_id is not null and adjunto_intentos < 5 order by id limit p_limite) d
-  join comprobante c on c.id = d.comprobante_id
-  where c.archivo_pdf is not null and c.archivo_pdf is distinct from d.adjunto_ruta
+           'documento', d.id, 'xero_id', d.xero_id, 'ruta', d.archivo_pdf,
+           'nombre', regexp_replace(coalesce(d.xero_numero, d.serie_numero, 'comprobante'), '[^A-Za-z0-9._-]+', '_', 'g') || '.pdf')), '[]')
+  from (select d.*, c.archivo_pdf, c.serie_numero from xero_documento d join comprobante c on c.id = d.comprobante_id
+        where d.estado = 'enviado' and d.xero_id is not null and d.adjunto_intentos < 5
+          and c.archivo_pdf is not null and c.archivo_pdf is distinct from d.adjunto_ruta
+        order by d.id limit p_limite) d
 $$;
 
 create function xero_adjunto_resultado(p_documento bigint, p_ruta text, p_ok boolean, p_error text) returns void

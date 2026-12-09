@@ -48,6 +48,29 @@
     --info-bg: #182b42;
   }
 }
+/* Tema elegido en la app (selector de la barra lateral). */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-0: #121211;
+    --surface-1: #1a1a19;
+    --surface-2: #232322;
+    --line: #34342f;
+    --text-1: #f0efec;
+    --text-2: #c3c2b7;
+    --text-3: #8f8e86;
+    --accent: #3987e5;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --series-4: #d28e05;
+    --good: #4cc44c;
+    --good-bg: #16301a;
+    --warning: #f0b43a;
+    --warning-bg: #3a2e12;
+    --critical: #ec6b6b;
+    --critical-bg: #3d1a1a;
+    --info-bg: #182b42;
+  }
 
 @theme inline {
   --color-s0: var(--surface-0);

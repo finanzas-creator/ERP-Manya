@@ -121,6 +121,49 @@ export async function adjuntar(a: { token: string; tenant: string }, carpeta: st
   if (!r.ok) throw new Error(`Xero adjunto: ${textoDe(await leer(r)) || r.status}`)
 }
 
+/** Las páginas de una lista de Xero con solo lo cambiado desde `desde` (If-Modified-Since); cada página se entrega
+ *  a `cada` apenas llega. Devuelve cuántos registros hubo. */
+async function paginas(ruta: string, clave: string, a: { token: string; tenant: string }, desde: string | null,
+  cada: (lista: Json[]) => Promise<void>) {
+  let n = 0
+  for (let page = 1; page <= 500; page++) {
+    const r = await fetch(`https://api.xero.com/api.xro/2.0/${ruta}${ruta.includes('?') ? '&' : '?'}page=${page}`, {
+      headers: { Authorization: `Bearer ${a.token}`, 'xero-tenant-id': a.tenant, Accept: 'application/json',
+        ...(desde ? { 'If-Modified-Since': desde.slice(0, 19) } : {}) },
+    })
+    if (r.status === 304) break
+    const j = (await leer(r)) as Json
+    if (!r.ok) throw new Error(`Xero ${ruta}: ${textoDe(j) || r.status}`)
+    const lista = (j?.[clave] ?? []) as Json[]
+    if (lista.length) await cada(lista)
+    n += lista.length
+    if (lista.length < 100) break
+  }
+  return n
+}
+const fechaXero = (v: unknown) => { const m = /Date\((\d+)/.exec(String(v ?? '')); return m ? new Date(Number(m[1])).toISOString().slice(0, 10) : null }
+// Cobros y pagos que hacen ENTRAR dinero a la cuenta; los demás tipos lo sacan.
+const PAGOS_QUE_ENTRAN = ['ACCRECPAYMENT', 'APCREDITPAYMENT', 'APOVERPAYMENTPAYMENT', 'APPREPAYMENTPAYMENT']
+
+/** R-76: movimientos de una cuenta en otra moneda (en la moneda de la cuenta), solo lo cambiado desde la última vez.
+ *  Cada página se guarda al llegar; el corte se marca al terminar la cuenta (si algo se corta, se retoma). */
+async function movimientosDivisa(a: { token: string; tenant: string }, cuenta: string, desde: string | null) {
+  const inicio = new Date().toISOString()
+  const guardar = (movs: unknown[]) => rpc('xero_banco_movs_guardar', { p_account: cuenta, p_movs: movs, p_hasta: null }).then(() => {})
+  const transacciones = await paginas(`BankTransactions?where=${encodeURIComponent(`BankAccount.AccountID=guid("${cuenta}")`)}`, 'BankTransactions', a, desde,
+    (tx) => guardar(tx.map((t) => ({ origen: 'transaccion', xero_id: t.BankTransactionID, fecha: fechaXero(t.Date),
+      monto: (String(t.Type).startsWith('RECEIVE') ? 1 : -1) * Number(t.Total ?? 0), vigente: t.Status === 'AUTHORISED',
+      tipo: t.Type, moneda_doc: t.CurrencyCode, monto_doc: t.Total }))))
+  const pagos = await paginas(`Payments?where=${encodeURIComponent(`Account.AccountID=guid("${cuenta}")`)}`, 'Payments', a, desde,
+    (ps) => guardar(ps.map((p) => ({ origen: 'pago', xero_id: p.PaymentID, fecha: fechaXero(p.Date),
+      monto: (PAGOS_QUE_ENTRAN.includes(String(p.PaymentType)) ? 1 : -1) * Number(p.BankAmount ?? p.Amount ?? 0),
+      vigente: p.Status === 'AUTHORISED', tipo: p.PaymentType,
+      moneda_doc: (p.Invoice as Json | undefined)?.CurrencyCode ?? (p.CreditNote as Json | undefined)?.CurrencyCode ?? null,
+      monto_doc: p.Amount, con_banco: p.BankAmount !== undefined }))))
+  await rpc('xero_banco_movs_guardar', { p_account: cuenta, p_movs: [], p_hasta: inicio })
+  return { cuenta, transacciones, pagos }
+}
+
 /** R-76: saldo de cada cuenta bancaria de Xero (informe de bancos al día de hoy en Lima) → xero_banco. */
 export async function actualizarBancos(a: { token: string; tenant: string }) {
   const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10)
@@ -139,5 +182,12 @@ export async function actualizarBancos(a: { token: string; tenant: string }) {
   const bancos = cuentas.map((c) => ({ account_id: c.AccountID, nombre: c.Name, codigo: c.Code ?? '', moneda: c.CurrencyCode,
     saldo: saldo.get(String(c.AccountID)) ?? 0 }))
   await rpc('xero_bancos_guardar', { p_bancos: bancos, p_al: hoy })
-  return { cuentas: bancos.length, al: hoy }
+  // El informe da todo en moneda base: las cuentas elegidas en otra moneda se arman con sus movimientos.
+  const divisa = ((await rpc('xero_bancos_divisa')) ?? []) as { account_id: string; desde: string | null }[]
+  const detalle = []
+  for (const d of divisa) {
+    try { detalle.push(await movimientosDivisa(a, d.account_id, d.desde)) }
+    catch (e) { detalle.push({ cuenta: d.account_id, error: (e as Error).message }) }
+  }
+  return { cuentas: bancos.length, al: hoy, divisa: detalle }
 }
