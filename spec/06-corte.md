@@ -35,10 +35,14 @@ sheet** (la carga vacía las tablas que usan).
 
 ## 2. Cambio de fuente: el sistema manda, el sheet es espejo (R-72, D-32)
 - ⬜ Última carga desde el sheet original y **apagar** la tarea programada "Actualiza el ERP desde el sheet" (R-71).
-- ⬜ **Destinos del sheet original** en `sheet_destino` (ID del sheet, `sheetId` de Contratos, Plan de facturación y
-  Pagos de facturas, última fila y fila modelo) con un **script versionado** (en la copia se cargó a mano).
-- ⬜ **Enlazar cada registro con su fila** del sheet original (`fila_sheet`; en la copia, 19.482 filas) con un script
-  versionado.
+- ⬜ **Destinos y filas del sheet original** con `etl/corte_sheet.py` (versionado; probado el 9/12: en la copia sus
+  19,478 enlaces coinciden con los hechos a mano y en el original el 100% de ventas, cuotas y pagos tiene fila):
+  1. `python3 etl/corte_sheet.py revisar eiygcmpsbopcgfgnxwhr` (después de la última carga: 0 vigentes sin fila).
+  2. Leer con el conector `sheets.properties.sheetId,sheets.properties.title` del sheet original y guardar la respuesta.
+  3. `python3 etl/corte_sheet.py destinos eiygcmpsbopcgfgnxwhr 1J9uiNYgqa8ptMTD9s3GSgmW1QZe_a4D2g8LQhMfENsY <respuesta>`.
+  4. `python3 etl/corte_sheet.py enlazar eiygcmpsbopcgfgnxwhr`.
+  5. Leer las filas modelo (`userEnteredValue`) y `python3 etl/corte_sheet.py modelo eiygcmpsbopcgfgnxwhr <respuesta>`:
+     debe decir que tienen todas sus fórmulas (incluida la O del plan, §0).
 - ⬜ **Comparar ida y vuelta** (`etl/sincronizar.py comparar`) contra el sheet original: cero diferencias.
 - ⬜ `update config set datos_desde_sheet = false` (decisión del dueño de producto).
 - ⬜ **Proteger las pestañas espejo** del sheet original: nadie las edita a mano.
