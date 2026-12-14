@@ -38,6 +38,7 @@ sigue cargando desde el sheet (R-71).
 | ⬜ 059 | Solo las cuentas en uso para cobros y pagos nuevos (Roy, Banco F, Banco Y, BBVA y NC inactivas); consultas de la app hasta 20 s | 14/12 |
 | ⬜ 060 | Lo anulado en el sistema se anula también en Xero (borrador: se elimina; aprobado: Void, después de sus pagos) (R-74, R-77) | 14/12 |
 | ⬜ 061 | Auditoría 14/12: servicios activos sin ventas anuladas; TC de SUNAT cada hora hasta tenerlo, con bitácora (R-06, R-81) | 14/12 |
+| ⬜ 062 | Morosos: una deuda atrasada menor a US$ 10 (config) se tolera y no cuenta como moroso (R-37) | 14/12 |
 
 `python3 db/supabase.py eiygcmpsbopcgfgnxwhr db/migrations/0NN_….sql`, una por una. 040 se puede aplicar con
 `datos_desde_sheet` todavía en *sí* (no encola nada); 044 en adelante, **después de apagar la carga desde el
@@ -55,6 +56,10 @@ sheet** (la carga vacía las tablas que usan).
      debe decir que tienen todas sus fórmulas (incluida la O del plan, §0).
 - ⬜ **Comparar ida y vuelta** (`etl/sincronizar.py comparar`) contra el sheet original: cero diferencias.
 - ⬜ `update config set datos_desde_sheet = false` (decisión del dueño de producto).
+- ⬜ `update config set autodetraccion_desde = '<fecha del corte>'` (decisión del 14/12: el aviso de autodetracción,
+  R-36, empieza con el corte; lo anterior no se revisa en el sistema).
+- ⬜ **Ventas sin plan de pagos** (39 al 14/12: contratos de oct–dic sin líneas en el plan): crearles su plan según
+  su plantilla, o anularlas si no van; con el sistema como fuente no aparecen en "Por facturar" sin plan.
 - ⬜ **Proteger las pestañas espejo** del sheet original: nadie las edita a mano.
 
 ## 3. Escritura al sheet en segundos (D-37)
