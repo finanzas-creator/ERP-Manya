@@ -218,7 +218,7 @@ function DetalleDocumento({ id, onCerrar }: { id: string; onCerrar: () => void }
   const m = d.moneda === 'USD' ? 'US$' : 'S/'
   const vivo = d.estado !== 'anulado'
   return (
-    <Panel subtitulo={`${TIPOS[d.tipo!]} · ${d.empresa}`} titulo={d.numero ?? ''} onCerrar={onCerrar}>
+    <Panel ancho subtitulo={`${TIPOS[d.tipo!]} · ${d.empresa}`} titulo={d.numero ?? ''} onCerrar={onCerrar}>
       <Estado valor={d.estado} />
       <div className="mt-3">
         <Renglon label="Proveedor" valor={<>{d.proveedor}{d.ruc ? ` · ${d.ruc}` : ''}</>} />
@@ -278,7 +278,7 @@ function PagoProveedor({ doc, onCerrar }: { doc: Doc; onCerrar: () => void }) {
   const [esDetraccion, setEsDetraccion] = useState(false)
   const [constancia, setConstancia] = useState<File | null>(null)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
-  const propias = useMemo(() => cuentas?.filter((c) => c.empresa_id === doc.empresa_id && !c.es_detraccion), [cuentas, doc.empresa_id])
+  const propias = useMemo(() => cuentas?.filter((c) => (c.empresa_id === doc.empresa_id || c.empresa_id === null) && !c.es_detraccion), [cuentas, doc.empresa_id])
   const cuenta = cuentas?.find((c) => String(c.id) === f.cuenta)
   const otraMoneda = cuenta && cuenta.moneda !== doc.moneda
   const guardar = useMutation({

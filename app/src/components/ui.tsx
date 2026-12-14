@@ -132,12 +132,12 @@ function useCerrarConEscape(onCerrar: () => void) {
   }, [])
 }
 
-export function Panel({ titulo, subtitulo, onCerrar, children }:
-  { titulo: ReactNode; subtitulo?: ReactNode; onCerrar: () => void; children: ReactNode }) {
+export function Panel({ titulo, subtitulo, onCerrar, children, ancho }:
+  { titulo: ReactNode; subtitulo?: ReactNode; onCerrar: () => void; children: ReactNode; ancho?: boolean }) {
   useCerrarConEscape(onCerrar)
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={onCerrar}>
-      <aside className="h-full w-full max-w-md overflow-y-auto border-l border-line bg-s1 shadow-xl"
+      <aside className={`h-full w-full ${ancho ? 'max-w-3xl' : 'max-w-md'} overflow-y-auto border-l border-line bg-s1 shadow-xl`}
         onClick={(e) => e.stopPropagation()} role="dialog">
         <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-line bg-s1 px-5 py-4">
           <div>

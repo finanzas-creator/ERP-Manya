@@ -10,7 +10,7 @@ type Envio = { id: number; comprobante_id: string | null; documento_recibido_id:
   adjunto_ruta: string | null; adjunto_error: string | null }
 type Banco = { account_id: string; nombre: string; codigo: string | null; moneda: string | null; empresa_id: number | null
   uso: string | null; mostrar: boolean; saldo: number | null; saldo_base: number | null; aproximado: boolean; actualizado_en: string | null }
-type PagoXero = { id: number; pago_id: string | null; pago_recibido_id: string | null; estado: string; ultimo_error: string | null
+type PagoXero = { id: number; operacion: string | null; comprobante_id: string | null; pago_recibido_id: string | null; estado: string; ultimo_error: string | null
   creado_en: string; enviado_en: string | null }
 const USOS: Record<string, string> = { operativo: 'Operativa (disponible)', caja: 'Caja (disponible)', detracciones: 'Detracciones', pauta: 'Solo pauta' }
 
@@ -71,7 +71,7 @@ export default function Integraciones() {
   const mapa = useQuery({ queryKey: ['xero-bancos-mapa'], enabled: !!c, queryFn: async () =>
     ok(await supabase.from('xero_banco').select('account_id, cuenta_id')) as unknown as { account_id: string; cuenta_id: number | null }[] })
   const pagosXero = useQuery({ queryKey: ['xero-pagos'], enabled: !!c, refetchInterval: 30000, queryFn: async () =>
-    ok(await supabase.from('xero_pago').select('id, pago_id, pago_recibido_id, estado, ultimo_error, creado_en, enviado_en').order('id', { ascending: false }).limit(20)) as unknown as PagoXero[] })
+    ok(await supabase.from('xero_pago').select('id, operacion, comprobante_id, pago_recibido_id, estado, ultimo_error, creado_en, enviado_en').order('id', { ascending: false }).limit(20)) as unknown as PagoXero[] })
   const actualizar = useMutation({ mutationFn: () => funcionXero('bancos'), onSuccess: () => qc.invalidateQueries() })
   // R-72: bitácora del espejo en el sheet: escrituras, verificaciones, avisos (p. ej. un filtro quitado y repuesto) y errores
   const espejo = useQuery({ queryKey: ['sheet-bitacora'], refetchInterval: 30000, queryFn: async () =>
@@ -167,12 +167,12 @@ export default function Integraciones() {
       {c && <Card titulo="Cobros y pagos enviados a Xero" className="lg:col-span-2">
         <Tabla compacta filas={pagosXero.data ?? []} clave={(p) => String(p.id)} vacio="Aún no hay cobros ni pagos para Xero"
           columnas={[
-            { titulo: 'Tipo', celda: (p) => p.pago_id ? 'Cobro de factura' : 'Pago a proveedor' },
+            { titulo: 'Tipo', celda: (p) => p.operacion ? 'Cobro de factura (una operación)' : 'Pago a proveedor' },
             { titulo: 'Estado', celda: (p) => p.estado === 'enviado' ? 'registrado en Xero' : p.estado === 'eliminado' ? 'anulado (fuera de Xero)'
               : p.estado === 'por_eliminar' ? 'por eliminar en Xero' : `espera: ${p.ultimo_error ?? 'por enviar'}` },
             { titulo: 'Cuándo', celda: (p) => cuando(p.enviado_en ?? p.creado_en) },
           ]} />
-        <Nota>Cada cobro y pago va a Xero como pago de su factura o bill, en el banco de Xero de su cuenta (columna "Cuenta del sistema" arriba). Xero solo acepta pagos de documentos aprobados: mientras estén en borrador, esperan.</Nota>
+        <Nota>Cada cobro va a Xero como un solo pago de su factura por la operación completa (aunque en el sistema se reparta entre sus servicios), y cada pago a proveedor como pago de su bill, en el banco de Xero de su cuenta (columna "Cuenta del sistema" arriba). Xero solo acepta pagos de documentos aprobados: mientras estén en borrador, esperan.</Nota>
       </Card>}
     </div>
   )

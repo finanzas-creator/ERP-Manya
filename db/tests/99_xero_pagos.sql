@@ -1,20 +1,29 @@
--- R-78 cobros y pagos → Xero, contra su banco
+-- R-78 cobros y pagos → Xero, contra su banco; un cobro es una operación bancaria (R-43): un solo pago por factura
 do $$
-declare c uuid; q uuid; cta smallint; p uuid; x jsonb; xp bigint;
+declare c uuid; q uuid; q2 uuid; cta smallint; p uuid; x jsonb; xp bigint; op uuid; n int;
 begin
-  select q2.id, q2.comprobante_id into q, c from cuota q2 where q2.comprobante_id is not null and q2.anulado_en is null limit 1;
+  -- una factura con dos cuotas (dos servicios)
+  select q1.id, q1.comprobante_id into q, c from cuota q1 where q1.comprobante_id is not null and q1.anulado_en is null limit 1;
+  select q3.id into q2 from cuota q3 join venta v3 on v3.id = q3.venta_id
+  where q3.id <> q and q3.anulado_en is null and v3.moneda = (select v.moneda from venta v join cuota x on x.venta_id = v.id where x.id = q)
+  limit 1;
+  update cuota set comprobante_id = c where id = q2;
   select id into cta from cuenta_bancaria where moneda = 'USD' and not es_detraccion limit 1;
   insert into xero_documento (comprobante_id, estado, xero_id, xero_numero, xero_estado)
   values (c, 'enviado', 'inv-p', 'PRUEBA-1', 'DRAFT') on conflict (comprobante_id) do update set estado = 'enviado', xero_id = 'inv-p', xero_estado = 'DRAFT';
   insert into xero_banco (account_id, nombre, moneda, cuenta_id) values ('acc-usd', 'BCP - USD', 'USD', cta);
 
-  -- un cobro se encola; su payload va a la factura de Xero y al banco de Xero de su cuenta, en la moneda del documento
-  insert into pago (cuota_id, fecha, cuenta_id, monto, tc) values (q, '2026-12-08', cta, 100, 1) returning id into p;
-  select id into xp from xero_pago where pago_id = p;
-  assert xp is not null, 'R-78 el cobro se encola';
+  -- un depósito repartido entre las dos cuotas es UNA operación: a Xero va un solo pago por el total
+  op := gen_random_uuid();
+  insert into pago (cuota_id, fecha, cuenta_id, monto, tc, operacion) values
+    (q, '2026-12-08', cta, 100, 1, op), (q2, '2026-12-08', cta, 60, 1, op);
+  select count(*) into n from xero_pago where operacion = op;
+  assert n = 1, format('R-78 una operación de dos cuotas es un solo pago en la cola (%s)', n);
+  select id into xp from xero_pago where operacion = op;
   select e into x from jsonb_array_elements(xero_pagos_pendientes(50)) e where (e ->> 'pago')::bigint = xp;
-  assert x -> 'payment' -> 'Invoice' ->> 'InvoiceID' = 'inv-p' and x -> 'payment' -> 'Account' ->> 'AccountID' = 'acc-usd'
-     and x ->> 'motivo' is null and x ->> 'documento_estado' = 'DRAFT', format('R-78 payload: %s', x);
+  assert (x -> 'payment' ->> 'Amount')::numeric = 160 and x -> 'payment' -> 'Invoice' ->> 'InvoiceID' = 'inv-p'
+     and x -> 'payment' -> 'Account' ->> 'AccountID' = 'acc-usd' and x -> 'payment' ->> 'Reference' = 'ERP ' || op
+     and x ->> 'motivo' is null and x ->> 'documento_estado' = 'DRAFT', format('R-78 payload por el total de la operación: %s', x);
 
   -- sin banco de Xero para su cuenta queda con el motivo
   update xero_banco set cuenta_id = null where account_id = 'acc-usd';
@@ -22,19 +31,26 @@ begin
   assert x ->> 'motivo' like 'su cuenta bancaria no tiene banco%', 'R-78 sin banco de Xero no se envía';
   update xero_banco set cuenta_id = cta where account_id = 'acc-usd';
 
-  -- enviado y luego anulado en el sistema: se elimina en Xero; si nunca se envió, no hay nada que eliminar
+  -- enviado y luego se anula solo una parte: se elimina en Xero y vuelve a la cola por lo que queda
   perform xero_pago_resultado(xp, 'enviado', 'pay-1', null);
-  update pago set anulado_en = now(), anulado_motivo = 'prueba R-78' where id = p;
+  update pago set anulado_en = now(), anulado_motivo = 'prueba R-78' where operacion = op and cuota_id = q2;
   assert (select estado from xero_pago where id = xp) = 'por_eliminar', 'R-78 el pago anulado se elimina en Xero';
   select e into x from jsonb_array_elements(xero_pagos_pendientes(50)) e where (e ->> 'pago')::bigint = xp;
   assert (x ->> 'eliminar')::boolean and x ->> 'xero_id' = 'pay-1', 'R-78 se pide eliminar el pago de Xero';
-  insert into pago (cuota_id, fecha, cuenta_id, monto, tc) values (q, '2026-12-08', cta, 50, 1) returning id into p;
-  update pago set anulado_en = now(), anulado_motivo = 'prueba R-78' where id = p;
-  assert (select estado from xero_pago where pago_id = p) = 'eliminado', 'R-78 lo que no llegó a Xero solo se descarta';
+  perform xero_pago_resultado(xp, 'eliminado', null, null);
+  assert (select estado from xero_pago where id = xp) = 'pendiente', 'R-78 lo que queda de la operación vuelve a la cola';
+  select e into x from jsonb_array_elements(xero_pagos_pendientes(50)) e where (e ->> 'pago')::bigint = xp;
+  assert (x -> 'payment' ->> 'Amount')::numeric = 100, format('R-78 se registra de nuevo por lo que queda: %s', x);
+
+  -- anulada toda la operación sin haber llegado a Xero: solo se descarta
+  op := gen_random_uuid();
+  insert into pago (cuota_id, fecha, cuenta_id, monto, tc, operacion) values (q, '2026-12-09', cta, 50, 1, op);
+  update pago set anulado_en = now(), anulado_motivo = 'prueba R-78' where operacion = op;
+  assert (select estado from xero_pago where operacion = op) = 'eliminado', 'R-78 lo que no llegó a Xero solo se descarta';
 
   -- mientras el sheet es la fuente no se encola nada
   update config set datos_desde_sheet = true;
-  insert into pago (cuota_id, fecha, cuenta_id, monto, tc) values (q, '2026-12-08', cta, 10, 1) returning id into p;
-  assert not exists (select 1 from xero_pago where pago_id = p), 'R-78 con el sheet como fuente no se envía a Xero';
+  insert into pago (cuota_id, fecha, cuenta_id, monto, tc) values (q, '2026-12-08', cta, 10, 1) returning operacion into op;
+  assert not exists (select 1 from xero_pago where operacion = op), 'R-78 con el sheet como fuente no se envía a Xero';
   update config set datos_desde_sheet = false;
 end $$;

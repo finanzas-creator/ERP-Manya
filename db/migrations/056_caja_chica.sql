@@ -1,9 +1,10 @@
--- 056 · Caja chica: cuenta de Templates solo para pagos a proveedores y compras; nunca recibe cobros (R-31, R-78).
+-- 056 · Caja chica: cuenta solo para pagos a proveedores y compras, de las dos empresas (sin empresa: la usan Templates
+-- y Manya Media); nunca recibe cobros (R-31, R-78).
 alter table cuenta_bancaria add column recibe_cobros boolean not null default true;   -- R-31: atributo de la cuenta
 
 insert into cuenta_bancaria (nombre, empresa_id, moneda, es_detraccion, activo, recibe_cobros)
-select 'Caja chica', e.id, 'PEN', false, true, false
-from empresa e where e.ruc = '20524981042'                       -- Templates Art SAC (R-39)
+select 'Caja chica', null, 'PEN', false, true, false               -- compartida: la usan las dos empresas
+where exists (select 1 from cuenta_bancaria)                      -- una base con sus cuentas (no una base vacía)
   and not exists (select 1 from cuenta_bancaria where nombre = 'Caja chica');
 
 -- Su banco en Xero (R-78): la cuenta "Caja Chica" de la organización (si ya se trajeron los bancos de Xero).

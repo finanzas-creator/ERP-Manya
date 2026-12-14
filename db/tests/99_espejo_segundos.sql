@@ -1,4 +1,4 @@
--- R-72 espejo en segundos: el plan de escritura lo arma la base (filas nuevas, libres, columnas, versión de la cola)
+-- R-72 espejo en segundos: el plan de escritura lo arma la base (filas nuevas al final, lo anulado se elimina, columnas, versión de la cola)
 do $$
 declare v uuid; v2 uuid; plan jsonb; a jsonb; filas jsonb; res jsonb; arr jsonb;
 begin
@@ -60,23 +60,36 @@ begin
   perform set_config('manya.escritor_sheet', '', true);   -- cada confirmación es su propia transacción
   assert not exists (select 1 from sheet_pendiente), 'R-72 la cola queda vacía';
 
-  -- lo anulado vacía su fila y la libera; el siguiente registro nuevo la ocupa
+  -- lo nuevo va siempre después del último registro
+  select id into v2 from venta where anulado_en is null and id <> v order by codigo limit 1;
+  update venta set descripcion = 'otra venta' where id = v2;
+  plan := sheet_planear();
+  assert (plan -> 'asignaciones' -> 0 ->> 'fila')::int = 4 and (plan -> 'asignaciones' -> 0 ->> 'nueva')::boolean,
+    format('R-72 lo nuevo va después del último: %s', plan);
+  perform sheet_confirmar(plan);
+  perform set_config('manya.escritor_sheet', '', true);
+
+  -- lo anulado se elimina de su pestaña (al final del lote) y los de abajo suben: no quedan huecos
   update pago set anulado_en = now(), anulado_motivo = 'prueba 047'
   where cuota_id in (select id from cuota where venta_id = v) and anulado_en is null;
   perform anular('venta', v, 'prueba 047');
   plan := sheet_planear(100);
   select x into a from jsonb_array_elements(plan -> 'asignaciones') x where x ->> 'tabla' = 'venta';
-  assert (a ->> 'anulado')::boolean and (a ->> 'fila')::int = 3 and a -> 'esperado' ->> 'H' is null, format('R-72 lo anulado se vacía: %s', a);
+  assert (a ->> 'anulado')::boolean and (a ->> 'fila')::int = 3, format('R-72 lo anulado sale con su fila: %s', a);
+  assert (select r -> 'deleteDimension' -> 'range' from jsonb_array_elements(plan -> 'requests') r
+          where r ? 'deleteDimension') = '{"sheetId": 11, "dimension": "ROWS", "startIndex": 2, "endIndex": 3}'::jsonb
+     and plan -> 'requests' -> -1 ? 'deleteDimension', format('R-72 su fila se elimina al final del lote: %s', plan -> 'requests');
   assert jsonb_array_length(plan -> 'sin_cambio') > 0, 'R-72 lo que nunca llegó al sheet no se escribe';
+  assert (plan -> 'ultima' ->> 'Contratos')::int = 3, 'R-72 la última fila baja';
   perform sheet_confirmar(plan);
   perform set_config('manya.escritor_sheet', '', true);   -- cada confirmación es su propia transacción
-  assert not exists (select 1 from fila_sheet where registro_id = v) and not exists (select 1 from sheet_pendiente),
-    'R-72 la fila de lo anulado queda libre';
-  select id into v2 from venta where anulado_en is null and id <> v order by codigo limit 1;
-  update venta set descripcion = 'otra venta' where id = v2;
+  assert not exists (select 1 from fila_sheet where registro_id = v) and not exists (select 1 from sheet_pendiente)
+     and (select fila from fila_sheet where tabla = 'venta' and registro_id = v2) = 3
+     and (select ultima_fila from sheet_destino where hoja = 'Contratos') = 3, 'R-72 los de abajo suben una fila';
+  update venta set descripcion = 'otra más' where id = (select id from venta where anulado_en is null and id not in (v, v2) order by codigo limit 1);
   plan := sheet_planear();
-  assert (plan -> 'asignaciones' -> 0 ->> 'fila')::int = 3 and (plan -> 'asignaciones' -> 0 ->> 'nueva')::boolean,
-    'R-72 el registro nuevo ocupa la fila libre';
+  assert (plan -> 'asignaciones' -> 0 ->> 'fila')::int = 4, format('R-72 el siguiente nuevo va después del último: %s', plan);
+  delete from sheet_pendiente;
 
   -- el plan de facturación del sheet lleva lo facturado: una cuota sin factura no ocupa fila…
   delete from sheet_pendiente;
@@ -87,13 +100,22 @@ begin
   plan := sheet_planear();
   assert jsonb_array_length(plan -> 'asignaciones') = 0 and plan -> 'sin_cambio' -> 0 ->> 'id' = v::text,
     format('R-72 una cuota sin factura no se escribe en el plan: %s', plan);
-  -- …si el sistema la había escrito (p. ej. antes de esta regla) se vacía y libera; si venía del sheet, se conserva
+  -- …si el sistema la había escrito (p. ej. antes de esta regla) se elimina; si venía del sheet, se conserva
   insert into fila_sheet (tabla, registro_id, hoja, fila, creada_por_sistema) values ('cuota', v, 'Plan de facturacion', 3, true);
   plan := sheet_planear();
-  assert (plan -> 'asignaciones' -> 0 ->> 'anulado')::boolean, format('R-72 la fila escrita por el sistema se vacía: %s', plan);
+  assert (plan -> 'asignaciones' -> 0 ->> 'anulado')::boolean, format('R-72 la fila escrita por el sistema se elimina: %s', plan);
   update fila_sheet set creada_por_sistema = false where registro_id = v;
   plan := sheet_planear();
   assert not (plan -> 'asignaciones' -> 0 ->> 'anulado')::boolean and (plan -> 'asignaciones' -> 0 ->> 'fila')::int = 3,
     'R-72 la fila sin factura que venía del sheet se conserva';
+  -- el ID del sheet de un registro anulado (su fila ya no está) lo toma el registro nuevo que lo necesita
+  update venta set codigo_legacy = 'Marca - Servicio - 01/01/26' where id = (select id from venta where anulado_en is not null limit 1);
+  select id into v2 from venta where anulado_en is null and codigo_legacy is null limit 1;
+  perform sheet_confirmar(jsonb_build_object('asignaciones', jsonb_build_array(jsonb_build_object('tabla', 'venta', 'id', v2,
+    'version', 1, 'hoja', 'Contratos', 'fila', 9, 'nueva', true, 'anulado', false, 'codigo', 'Marca - Servicio - 01/01/26')),
+    'sin_cambio', '[]'::jsonb, 'ultima', '{}'::jsonb, 'requests', '[]'::jsonb, 'avisos', '[]'::jsonb));
+  perform set_config('manya.escritor_sheet', '', true);
+  assert (select codigo_legacy from venta where id = v2) = 'Marca - Servicio - 01/01/26'
+     and (select count(*) from venta where codigo_legacy = 'Marca - Servicio - 01/01/26') = 1, 'R-72 el ID de lo anulado pasa al nuevo';
   delete from sheet_pendiente; delete from fila_sheet; delete from sheet_destino;
 end $$;
