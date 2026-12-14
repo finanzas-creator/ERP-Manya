@@ -98,22 +98,33 @@ export default function Facturacion() {
   )
 }
 
-/** R-75: cuotas por facturar cuya fecha prevista ya llegó o llega en los próximos 30 días (p. ej. la fase final
- *  de un proyecto): la administradora las ve aquí y las emite sin buscarlas. */
+/** R-75: cuotas por facturar cuya fecha prevista ya llegó o llega hasta la fecha que elige quien mira (por defecto,
+ *  los próximos 30 días; o todas): la administradora las ve aquí y las emite sin buscarlas. */
 function PorFacturar() {
   const [emitir, setEmitir] = useState<{ cliente: string; cuota: string } | null>(null)
-  const hasta = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+  const [hasta, setHasta] = useState<string | null>(() => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10))
   const { data } = useQuery({
     queryKey: ['por-facturar-proximas', hasta],
-    queryFn: async () => ok(await supabase.from('v_cuota').select('id, venta_id, cliente_id, cliente, servicio, concepto, total, moneda, fecha_limite_contrato')
-      .eq('estado', 'por_facturar').lte('fecha_limite_contrato', hasta).order('fecha_limite_contrato').limit(200)),
+    queryFn: async () => {
+      let q = supabase.from('v_cuota').select('id, venta_id, cliente_id, cliente, servicio, concepto, total, moneda, fecha_limite_contrato')
+        .eq('estado', 'por_facturar')
+      if (hasta) q = q.lte('fecha_limite_contrato', hasta)
+      return ok(await q.order('fecha_limite_contrato').limit(500))
+    },
   })
-  if (!data?.length) return null
+  if (!data) return null
   const hoy = hoyISO()
   const dias = (f: string) => Math.round((new Date(f).getTime() - new Date(hoy).getTime()) / 86400000)
   return (
-    <Card className="mb-4" titulo={<>Por facturar: {data.length} cuotas con fecha prevista hasta el {fecha(hasta)}</>}>
-      <Tabla filas={data} clave={(q) => q.id!} compacta columnas={[
+    <Card className="mb-4" titulo={<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <span>Por facturar: {data.length} cuotas {hasta ? <>con fecha prevista hasta el {fecha(hasta)}</> : 'en total'}</span>
+      <span className="ml-auto flex items-center gap-2 text-sm font-normal">
+        Hasta <Input type="date" className="w-auto" value={hasta ?? ''} onChange={(e) => setHasta(e.target.value || null)} />
+        {hasta && <Boton onClick={() => setHasta(null)}>Ver todas</Boton>}
+      </span>
+    </div>}>
+      {!data.length && <p className="px-4 py-3 text-sm text-t3">Nada por facturar hasta esa fecha.</p>}
+      {!!data.length && <Tabla filas={data} clave={(q) => q.id!} compacta columnas={[
         { titulo: 'Cliente', celda: (q) => <Link className="hover:underline" to={`/ventas/${q.venta_id}`}>{q.cliente}</Link> },
         { titulo: 'Servicio · cuota', celda: (q) => <>{q.servicio} <span className="text-t3">· {q.concepto}</span></> },
         { titulo: 'Fecha prevista', celda: (q) => {
@@ -123,7 +134,7 @@ function PorFacturar() {
         } },
         { titulo: 'Total', derecha: true, celda: (q) => <MontoDoble v={q.total} moneda={q.moneda} /> },
         { titulo: '', celda: (q) => <Boton onClick={() => setEmitir({ cliente: q.cliente_id!, cuota: q.id! })}>Emitir</Boton> },
-      ]} />
+      ]} />}
       {emitir && <EmitirComprobante clienteId={emitir.cliente} preseleccion={[emitir.cuota]} onCerrar={() => setEmitir(null)} />}
     </Card>
   )
