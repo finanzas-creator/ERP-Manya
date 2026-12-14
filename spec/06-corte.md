@@ -73,7 +73,7 @@ sheet** (la carga vacía las tablas que usan).
   conexión). Marcar Templates y Manya Media en Integraciones.
 - ⬜ `update config set xero_modo_prueba = false`: desde el original las facturas entran **aprobadas** con su número
   real (en la copia, borrador "PRUEBA-…").
-- ⬜ En Xero: borrar los borradores "PRUEBA-…" creados desde la copia y archivar los contactos "PRUEBA …".
+- ⬜ **Antes de desconectar la copia:** anular en la copia los comprobantes de prueba (E001-5000 a 5004, MM E001-1290 y los que se agreguen): sus borradores "PRUEBA-…" se eliminan solos en Xero (migración 060). Después, archivar en Xero los contactos "PRUEBA …".
 - ⬜ Confirmar con el contador las cuentas de ingreso (tabla `xero_cuenta_venta`).
 - ⬜ Revisar en Integraciones → Bancos de Xero que se vean las 8 cuentas elegidas con su saldo.
 
@@ -89,6 +89,13 @@ Todo esto ya está publicado y probado en https://manya-erp-copia.pages.dev:
 - ⬜ **Gerencia → Liquidez** por quincena, firme y con lo estimado (R-79). **Soles y dólares** en todas las pantallas (R-08).
 - ⬜ **Por pagar** (menú Operación): registrar comprobante recibido con su archivo, aprobar, pagar con constancia (R-77).
 - ⬜ **Tema claro por defecto** con selector Claro/Oscuro; la franja de la copia ya no tapa los paneles.
+- ⬜ **Por pagar con su detalle** (líneas impresas, IGV incluido o no), **detracción** y pago marcado como detracción;
+  panel del comprobante más ancho (R-77). Caja chica entre las cuentas para pagar (R-31).
+- ⬜ **Integraciones → Sheet espejo**: bitácora de escrituras, verificaciones y avisos (filtro quitado y repuesto) (R-72).
+- ⬜ **Integraciones → botón de actualizar bancos**: además de los saldos, envía al momento los cobros y pagos que esperaban
+  un documento aprobado en Xero y lo que haya que anular (R-76, R-78).
+- ⬜ Encabezado: con el sistema como fuente dice "Fuente: el sistema (el sheet es su espejo)".
+- ⬜ Solo las cuentas en uso al registrar cobros y pagos (migración 059).
 
 ## 6. Datos de prueba que NO pasan al original
 - HOLDINGD (V-008979, E001-5000) y los clientes "PRUEBA …" (V-008980 a V-008985, E001-5001 a 5004, MM E001-1290):
