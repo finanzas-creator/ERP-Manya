@@ -6,12 +6,11 @@ aplicado en el original. Ninguna migración se aplica al original antes del cort
 sigue cargando desde el sheet (R-71).
 
 ## 0. Antes del corte (sin tocar el original)
-- ⬜ **Fórmula "Pago de detracción" (columna O del plan de facturación) en el sheet original.** Falta desde la fila
-  5650 (no se arrastró la de la 5649): hoy tu sheet muestra como pendiente la detracción ya pagada al BN en las
-  facturas de esas filas. Copiar O5649 y pegar en O5650 hasta la última fila. El sistema copia las fórmulas de la
-  fila modelo, que debe tenerla. *(En la copia se completó el 9/12.)*
+- ✅ **Fórmula "Pago de detracción" (columna O del plan de facturación) en el sheet original.** Faltaba desde la
+  fila 5650; el dueño la completó (revisado el 14/12: O5650 en adelante tiene la fórmula).
 - ⬜ En el sheet original, cambiar los **filtros** de las pestañas espejo por **vistas de filtro**: con un filtro
-  que oculta filas, Google rechaza copiar formato y fórmulas a la fila nueva.
+  que oculta filas, Google rechaza copiar formato y fórmulas a la fila nueva. *(14/12: "Contratos" tiene un filtro
+  activo que oculta filas por cliente; "Plan de facturacion" y "Pagos de facturas" tienen filtro sin criterio.)*
 - ⬜ Revisión final del dueño de producto en la copia (viernes 11/12).
 
 ## 1. Correcciones de base (migraciones, en este orden)
