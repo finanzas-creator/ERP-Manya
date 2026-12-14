@@ -233,7 +233,11 @@ function DetalleDocumento({ id, onCerrar }: { id: string; onCerrar: () => void }
         {Number(d.detraccion) > 0 && <>
           <Renglon label="Al proveedor" valor={`${m} ${Number(d.neto_proveedor).toFixed(2)} · falta ${Number(d.falta_proveedor).toFixed(2)}`} />
           <Renglon label="Detracción (a su cuenta del BN)" valor={`${m} ${Number(d.detraccion).toFixed(d.moneda === 'USD' ? 4 : 2)} · falta ${Number(d.falta_detraccion).toFixed(d.moneda === 'USD' ? 4 : 2)}`}
-            tono={Number(d.falta_detraccion) > 0.01 && Number(d.falta_proveedor) <= 0.01 ? 'critical' : undefined} /></>}
+            tono={Number(d.falta_detraccion) > 0.01 && Number(d.falta_proveedor) <= 0.01 ? 'critical' : undefined} />
+          {/* R-77: lo pagado de más al proveedor cubre la detracción: la deposita él (autodetracción) */}
+          {Number(d.detraccion_por_proveedor) > 0.01 && <p className="text-xs text-warning">
+            Se le pagó al proveedor {m} {Number(d.detraccion_por_proveedor).toFixed(2)} de la detracción: él debe hacer la <b>autodetracción</b> (depositarla en su cuenta del BN). Pídele la constancia.
+          </p>}</>}
         <Renglon label="Pagado" valor={`${m} ${Number(d.pagado).toFixed(2)}`} />
         <Renglon label="Saldo" valor={<MontoDoble v={d.saldo} moneda={d.moneda} />} total />
         <Renglon label="Xero" valor={xero.data ? (xero.data.estado === 'enviado' ? `${xero.data.xero_numero} · ${xero.data.xero_estado === 'DRAFT' ? 'borrador' : 'aprobado'}${xero.data.adjunto_ruta ? ' · con archivo' : ''}`

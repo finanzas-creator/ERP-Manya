@@ -67,6 +67,20 @@ begin
   assert (select estado = 'pagado' and falta_detraccion = 0 and pagado_detraccion = 283 from v_documento_recibido where id = d2),
     'R-77 con la detracción depositada queda pagado';
 
+  -- R-77: pagado el 100% al proveedor (sin separar la detracción): la detracción la deposita él (autodetracción)
+  insert into documento_recibido (empresa_id, proveedor_id, tipo, serie_numero, fecha_emision, moneda, base, igv,
+                                  detraccion, descripcion, cuenta, archivo)
+  values (2, pv, 'factura', 'E001-705', '2026-11-25', 'PEN', 2000, 360, 283, 'Servicio contable noviembre', '94342', '2/E5.pdf')
+  returning id into d2;
+  perform aprobar_documento_recibido(d2);
+  perform set_config('manya.aprobando', '', true);
+  insert into pago_recibido (documento_id, fecha, cuenta_id, monto, tc) values (d2, '2026-12-05', cpen, 2200, 1);
+  assert (select falta_proveedor = 0 and detraccion_por_proveedor = 123 and falta_detraccion = 160 from v_documento_recibido where id = d2),
+    'R-77 lo pagado de más al proveedor cubre parte de la detracción';
+  insert into pago_recibido (documento_id, fecha, cuenta_id, monto, tc) values (d2, '2026-12-06', cpen, 160, 1);
+  assert (select estado = 'pagado' and detraccion_por_proveedor = 283 and falta_detraccion = 0 from v_documento_recibido where id = d2),
+    'R-77 pagado el 100% al proveedor: la detracción no falta, la deposita él';
+
   -- detracción de un documento en dólares pagada en soles: se lleva a dólares con su TC
   insert into pago_recibido (documento_id, fecha, cuenta_id, monto, tc, es_detraccion) values (d, '2026-12-16', cpen, 49, 3.4605, true);
   assert (select abs(pagado_detraccion - 49 / 3.4605) < 0.0001 and falta_proveedor = 118 - 14.16 from v_documento_recibido where id = d),
