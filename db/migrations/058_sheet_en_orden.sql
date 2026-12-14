@@ -61,7 +61,10 @@ begin
         -- 'antes': el ID que debe tener la fila en la columna A; si el sheet dice otra cosa, no se borra nada
         v_asign := v_asign || jsonb_build_array(jsonb_build_object('tabla', t, 'id', r ->> 'rid', 'version', v_version,
           'hoja', v_hoja, 'fila', v_fila, 'nueva', false, 'anulado', true, 'esperado', '{}'::jsonb,
-          'antes', coalesce(r ->> 'codigo_sheet', r ->> 'a_codigo')));
+          -- el ID tal como se escribió (codigo_legacy), no el de hoy: al anular una factura, el ID de su línea cambia
+          'antes', coalesce(case t when 'venta' then (select codigo_legacy from venta where id = (r ->> 'rid')::uuid)
+                                   when 'cuota' then (select codigo_legacy from cuota where id = (r ->> 'rid')::uuid) end,
+                            r ->> 'codigo_sheet', r ->> 'a_codigo')));
         continue;
       end if;
       if t = 'venta' and v_nueva and (lower(r ->> 'codigo') = any(v_nuevos)
