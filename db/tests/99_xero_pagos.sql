@@ -24,6 +24,10 @@ begin
   assert (x -> 'payment' ->> 'Amount')::numeric = 160 and x -> 'payment' -> 'Invoice' ->> 'InvoiceID' = 'inv-p'
      and x -> 'payment' -> 'Account' ->> 'AccountID' = 'acc-usd' and x -> 'payment' ->> 'Reference' = 'ERP ' || op
      and x ->> 'motivo' is null and x ->> 'documento_estado' = 'DRAFT', format('R-78 payload por el total de la operación: %s', x);
+  -- con N° de operación del banco, va primero en la referencia del pago
+  update pago set numero_operacion = '778899' where operacion = op;
+  select e into x from jsonb_array_elements(xero_pagos_pendientes(50)) e where (e ->> 'pago')::bigint = xp;
+  assert x -> 'payment' ->> 'Reference' = 'Op. 778899 · ERP ' || op, format('R-78 referencia con N° de operación: %s', x);
 
   -- sin banco de Xero para su cuenta queda con el motivo
   update xero_banco set cuenta_id = null where account_id = 'acc-usd';

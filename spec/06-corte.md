@@ -42,6 +42,7 @@ sigue cargando desde el sheet (R-71).
 | ⬜ 063 | Un comprobante recibido anulado se puede registrar de nuevo (corregir cuenta u otro dato) (R-77) | 14/12 |
 | ⬜ 064 | Por pagar: si se pagó el 100% al proveedor, la detracción no falta: avisa pedirle la constancia de su autodetracción (R-77) | 14/12 |
 | ⬜ 065 | Un cobro o pago que espera la aprobación de su documento en Xero se envía solo, a lo más 5 minutos después (R-78) | 14/12 |
+| ⬜ 066 | Pagos en Xero: N° de operación en la referencia; la constancia del pago a proveedor se adjunta a su bill (R-78) | 14/12 |
 
 `python3 db/supabase.py eiygcmpsbopcgfgnxwhr db/migrations/0NN_….sql`, una por una. 040 se puede aplicar con
 `datos_desde_sheet` todavía en *sí* (no encola nada); 044 en adelante, **después de apagar la carga desde el

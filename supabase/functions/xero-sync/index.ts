@@ -42,7 +42,8 @@ Deno.serve(async (req) => {
   const adjuntos = ((await rpc('xero_adjuntos_pendientes', { p_limite: 10 })) ?? []) as Adjunto[]
   const hayPagos = ((await rpc('xero_pagos_pendientes', { p_limite: 1 })) ?? []) as PagoX[]
   const hayAnulaciones = ((await rpc('xero_anulaciones_pendientes', { p_limite: 1 })) ?? []) as unknown[]
-  if (!docs.length && !adjuntos.length && !hayPagos.length && !hayAnulaciones.length) return responder({ procesados: 0 })
+  const hayConstancias = ((await rpc('xero_pago_adjuntos_pendientes', { p_limite: 1 })) ?? []) as unknown[]
+  if (!docs.length && !adjuntos.length && !hayPagos.length && !hayAnulaciones.length && !hayConstancias.length) return responder({ procesados: 0 })
 
   let a: Acceso
   try { a = await acceso() } catch (e) {

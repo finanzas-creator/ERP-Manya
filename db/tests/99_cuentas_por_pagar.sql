@@ -72,4 +72,21 @@ begin
   update xero_documento set estado = 'enviado', xero_id = 'bill-1', xero_numero = 'PRUEBA-F001-77' where documento_recibido_id = d;
   select x into b from jsonb_array_elements(xero_adjuntos_pendientes(10)) x where x ->> 'xero_id' = 'bill-1';
   assert b ->> 'carpeta' = 'recibidos' and b ->> 'nombre' = 'PRUEBA-F001-77.pdf', format('R-77 adjunto del bill: %s', b);
+
+  -- R-78: la constancia de un pago enviado se adjunta a su bill (Xero no admite adjuntos en el pago); una sola vez
+  declare xp bigint; pr uuid;
+  begin
+    select id into pr from pago_recibido where documento_id = d and cuenta_id = cpen;
+    update pago_recibido set constancia = '2/constancia-590.pdf', numero_operacion = '445566' where id = pr;
+    select id into xp from xero_pago where pago_recibido_id = pr;
+    assert not exists (select 1 from jsonb_array_elements(xero_pago_adjuntos_pendientes(10)) x where (x ->> 'pago')::bigint = xp),
+      'R-78 la constancia espera a que el pago esté en Xero';
+    perform xero_pago_resultado(xp, 'enviado', 'pay-9', null);
+    select x into b from jsonb_array_elements(xero_pago_adjuntos_pendientes(10)) x where (x ->> 'pago')::bigint = xp;
+    assert b ->> 'xero_id' = 'bill-1' and b ->> 'carpeta' = 'constancias' and b ->> 'nombre' = 'Constancia_Op_445566_PRUEBA-F001-77.pdf',
+      format('R-78 constancia al bill: %s', b);
+    perform xero_pago_adjunto_resultado(xp, '2/constancia-590.pdf', true, null);
+    assert not exists (select 1 from jsonb_array_elements(xero_pago_adjuntos_pendientes(10)) x where (x ->> 'pago')::bigint = xp),
+      'R-78 la constancia se adjunta una sola vez';
+  end;
 end $$;

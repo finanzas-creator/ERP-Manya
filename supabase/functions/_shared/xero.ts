@@ -179,6 +179,18 @@ export async function procesarPagos(a: { token: string; tenant: string }) {
       hechos.push({ pago: p.pago, error: (e as Error).message })
     }
   }
+  // R-78: la constancia de un pago a proveedor se adjunta a su bill (Xero no admite adjuntos en el pago)
+  for (const x of ((await rpc('xero_pago_adjuntos_pendientes', { p_limite: 10 })) ?? []) as
+         { pago: number; xero_id: string; ruta: string; carpeta: string; nombre: string }[]) {
+    try {
+      await adjuntar(a, x.carpeta, x.ruta, x.xero_id, x.nombre)
+      await rpc('xero_pago_adjunto_resultado', { p_pago: x.pago, p_ruta: x.ruta, p_ok: true, p_error: null })
+      hechos.push({ pago: x.pago, constancia: x.nombre })
+    } catch (e) {
+      await rpc('xero_pago_adjunto_resultado', { p_pago: x.pago, p_ruta: x.ruta, p_ok: false, p_error: (e as Error).message })
+      hechos.push({ pago: x.pago, error_constancia: (e as Error).message })
+    }
+  }
   return hechos
 }
 
