@@ -64,10 +64,10 @@ export function PagoModal({ objetivo, onCerrar }: { objetivo: Objetivo; onCerrar
           <Select value={cuentaId} onChange={(e) => setCuentaId(Number(e.target.value))}>
             <option value="">Seleccionar…</option>
             <optgroup label={objetivo.empresaId ? 'Cuentas de la empresa emisora' : 'Cuentas'}>
-              {cuentas?.filter(propia).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              {cuentas?.filter((c) => c.recibe_cobros && propia(c)).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </optgroup>
             {objetivo.empresaId && <optgroup label="Cuentas de la otra empresa">
-              {cuentas?.filter((c) => !propia(c)).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              {cuentas?.filter((c) => c.recibe_cobros && !propia(c)).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </optgroup>}
           </Select>
         </Campo>
