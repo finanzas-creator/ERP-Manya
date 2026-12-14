@@ -202,6 +202,7 @@ function DetalleDocumento({ id, onCerrar }: { id: string; onCerrar: () => void }
   const qc = useQueryClient()
   const rol = useRol()
   const [accion, setAccion] = useState<'pago' | 'anular' | null>(null)
+  const [anularPago, setAnularPago] = useState<string | null>(null)
   const d = useQuery({ queryKey: ['por-pagar', id], queryFn: async () => ok(await supabase.from('v_documento_recibido').select('*').eq('id', id).single()) }).data
   const pagos = useQuery({ queryKey: ['por-pagar-pagos', id], queryFn: async () => ok(await supabase.from('v_pago_recibido').select('*').eq('documento_id', id).order('fecha')) })
   const lineas = useQuery({ queryKey: ['por-pagar-lineas', id], queryFn: async () =>
@@ -268,9 +269,12 @@ function DetalleDocumento({ id, onCerrar }: { id: string; onCerrar: () => void }
         { titulo: 'Monto', derecha: true, celda: (p) => <MontoDoble v={p.monto} moneda={p.moneda_cuenta} /> },
         { titulo: 'Constancia', celda: (p) => <ConstanciaCelda ruta={p.constancia} prefijo={`pagos-proveedor/${id}`} puedeSubir={!p.anulado}
             guardar={async (ruta) => ok(await supabase.rpc('adjuntar_constancia_pago_recibido', { p_pago: p.id!, p_ruta: ruta }))} /> },
+        { titulo: '', celda: (p) => !p.anulado && (rol === 'admin' || rol === 'tesoreria')
+            && <Boton variante="fantasma" onClick={() => setAnularPago(p.id!)}>Anular</Boton> },
       ]} />
       {accion === 'pago' && <PagoProveedor doc={d} onCerrar={() => setAccion(null)} />}
       {accion === 'anular' && <AnularDocumento id={id} onCerrar={() => setAccion(null)} />}
+      {anularPago && <AnularDocumento id={id} pago={anularPago} onCerrar={() => setAnularPago(null)} />}
     </Panel>
   )
 }
@@ -322,20 +326,24 @@ function PagoProveedor({ doc, onCerrar }: { doc: Doc; onCerrar: () => void }) {
   )
 }
 
-function AnularDocumento({ id, onCerrar }: { id: string; onCerrar: () => void }) {
+function AnularDocumento({ id, pago, onCerrar }: { id: string; pago?: string; onCerrar: () => void }) {
   const qc = useQueryClient()
   const [motivo, setMotivo] = useState('')
   const anular = useMutation({
     mutationFn: async () => {
       if (!motivo.trim()) throw new Error('Escribe el motivo')
-      ok(await supabase.from('documento_recibido').update({ anulado_en: new Date().toISOString(), anulado_motivo: motivo.trim() }).eq('id', id))
+      const datos = { anulado_en: new Date().toISOString(), anulado_motivo: motivo.trim() }
+      // R-81: nada se borra; un pago anulado también se elimina en Xero (R-78)
+      ok(pago ? await supabase.from('pago_recibido').update(datos).eq('id', pago)
+              : await supabase.from('documento_recibido').update(datos).eq('id', id))
     },
     onSuccess: () => { qc.invalidateQueries(); onCerrar() },
   })
   return (
-    <Modal titulo="Anular comprobante recibido" onCerrar={onCerrar}>
+    <Modal titulo={pago ? 'Anular pago' : 'Anular comprobante recibido'} onCerrar={onCerrar}>
       <div className="p-4"><Campo label="Motivo"><Input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
-        <p className="mt-2 text-xs text-t3">Nada se borra: queda anulado con su motivo. Si tiene pagos, primero se anulan los pagos.</p></div>
+        <p className="mt-2 text-xs text-t3">{pago ? 'Nada se borra: el pago queda anulado con su motivo y, si ya estaba en Xero, allí se elimina.'
+          : 'Nada se borra: queda anulado con su motivo. Si tiene pagos, primero se anulan los pagos.'}</p></div>
       <div className="border-t border-line p-4"><MensajeError error={anular.error} />
         <div className="mt-2 flex justify-end gap-2"><Boton onClick={onCerrar}>Cancelar</Boton>
           <Boton variante="primario" disabled={anular.isPending} onClick={() => anular.mutate()}>Anular</Boton></div></div>
