@@ -181,3 +181,28 @@ export async function procesarPagos(a: { token: string; tenant: string }) {
   }
   return hechos
 }
+
+/** R-74/R-77/R-81: lo anulado en el sistema se anula en Xero (después de eliminar sus pagos): un borrador se elimina,
+ *  uno aprobado se anula (Void). Si en Xero ya tiene pagos que el sistema no conoce, queda el error para revisarlo. */
+export async function procesarAnulaciones(a: { token: string; tenant: string }) {
+  const hechos = []
+  for (const d of ((await rpc('xero_anulaciones_pendientes', { p_limite: 10 })) ?? []) as { documento: number; xero_id: string; numero: string }[]) {
+    try {
+      const inv = ((await xero(`Invoices/${d.xero_id}`, a)).Invoices as Record<string, string>[])?.[0]
+      let estado = inv?.Status ?? 'DELETED'
+      if (estado === 'DRAFT' || estado === 'SUBMITTED' || estado === 'AUTHORISED') {
+        const nuevo = estado === 'AUTHORISED' ? 'VOIDED' : 'DELETED'
+        await xero('Invoices', a, 'POST', { Invoices: [{ InvoiceID: d.xero_id, Status: nuevo }] })
+        estado = nuevo
+      } else if (estado === 'PAID') {
+        throw new Error(`${d.numero} tiene pagos en Xero; elimínalos allá o anúlalos en el sistema primero`)
+      }
+      await rpc('xero_anulacion_resultado', { p_documento: d.documento, p_ok: true, p_estado: estado, p_error: null })
+      hechos.push({ documento: d.documento, anulado: estado })
+    } catch (e) {
+      await rpc('xero_anulacion_resultado', { p_documento: d.documento, p_ok: false, p_estado: null, p_error: (e as Error).message })
+      hechos.push({ documento: d.documento, error_anular: (e as Error).message })
+    }
+  }
+  return hechos
+}

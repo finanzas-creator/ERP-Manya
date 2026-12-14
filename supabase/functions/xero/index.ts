@@ -3,7 +3,7 @@
 // POST { accion: 'probar' }       → consulta la organización conectada en Xero
 // POST { accion: 'desconectar' }  → revoca el token en Xero y lo borra
 // POST { accion: 'bancos' }       → trae ahora los saldos de las cuentas bancarias (R-76)
-import { CORS, RETORNO, SCOPES, acceso, actualizarBancos, administrador, configurado, fallo, procesarPagos, responder, revocar, rpc, xero } from '../_shared/xero.ts'
+import { CORS, RETORNO, SCOPES, acceso, actualizarBancos, administrador, configurado, fallo, procesarAnulaciones, procesarPagos, responder, revocar, rpc, xero } from '../_shared/xero.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
       return responder({ organizacion: o.Name, moneda: o.BaseCurrency, pais: o.CountryCode })
     }
     // R-76/R-78: saldos ahora y, de paso, revisa si aprobaron documentos en Xero y envía sus cobros y pagos
-    if (p.accion === 'bancos') { const a = await acceso(); return responder({ ...(await actualizarBancos(a)), pagos: await procesarPagos(a) }) }
+    if (p.accion === 'bancos') { const a = await acceso(); return responder({ ...(await actualizarBancos(a)), pagos: await procesarPagos(a), anulados: await procesarAnulaciones(a) }) }
     if (p.accion === 'desconectar') {
       const cred = ((await rpc('xero_credencial')) as Record<string, unknown>[] | null)?.[0]
       if (cred) await revocar(String(cred.refresh_token)).catch(() => {})

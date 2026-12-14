@@ -5,7 +5,7 @@
 // se publica sin sesión y se protege con ese token. La base arma cada factura; aquí solo se resuelve el
 // contacto en Xero, se envía y se guarda el resultado. Nada se envía dos veces: antes de crear se busca
 // la factura por su número.
-import { acceso, actualizarBancos, adjuntar, procesarPagos, responder, rpc, textoDe, xero, type PagoX } from '../_shared/xero.ts'
+import { acceso, actualizarBancos, adjuntar, procesarAnulaciones, procesarPagos, responder, rpc, textoDe, xero, type PagoX } from '../_shared/xero.ts'
 
 type Acceso = { token: string; tenant: string }
 type Adjunto = { documento: number; xero_id: string; ruta: string; nombre: string; carpeta: string }
@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
   const p = (await req.json().catch(() => ({}))) as Record<string, unknown>
   if (p.accion === 'bancos') {
     // cada hora: saldos de bancos y los pagos que esperaban (p. ej. un borrador que se aprobó en Xero)
-    try { const a = await acceso(); return responder({ ...(await actualizarBancos(a)), pagos: await procesarPagos(a) }) }
+    try { const a = await acceso(); return responder({ ...(await actualizarBancos(a)), pagos: await procesarPagos(a), anulados: await procesarAnulaciones(a) }) }
     catch (e) { return responder({ error: (e as Error).message }, 502) }
   }
   // Facturas emitidas (R-74) y bills de comprobantes recibidos aprobados (R-77): la misma cola y el mismo envío.
@@ -41,7 +41,8 @@ Deno.serve(async (req) => {
                 ...((await rpc('xero_bills_pendientes', { p_limite: 10 })) ?? []) as Doc[]]
   const adjuntos = ((await rpc('xero_adjuntos_pendientes', { p_limite: 10 })) ?? []) as Adjunto[]
   const hayPagos = ((await rpc('xero_pagos_pendientes', { p_limite: 1 })) ?? []) as PagoX[]
-  if (!docs.length && !adjuntos.length && !hayPagos.length) return responder({ procesados: 0 })
+  const hayAnulaciones = ((await rpc('xero_anulaciones_pendientes', { p_limite: 1 })) ?? []) as unknown[]
+  if (!docs.length && !adjuntos.length && !hayPagos.length && !hayAnulaciones.length) return responder({ procesados: 0 })
 
   let a: Acceso
   try { a = await acceso() } catch (e) {
@@ -83,7 +84,9 @@ Deno.serve(async (req) => {
       resultado.push({ documento: x.documento, error_adjunto: (e as Error).message })
     }
   }
-  return responder({ procesados: docs.length, resultado, pagos: await procesarPagos(a) })
+  // primero los pagos (Xero no anula un documento con pagos), luego lo anulado en el sistema
+  const pagos = await procesarPagos(a)
+  return responder({ procesados: docs.length, resultado, pagos, anulados: await procesarAnulaciones(a) })
 })
 
 /** R-78: cobros y pagos a proveedores como pagos de su factura o bill en Xero, contra su banco. */

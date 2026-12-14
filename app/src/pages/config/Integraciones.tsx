@@ -116,7 +116,8 @@ export default function Integraciones() {
             { titulo: 'Documento', celda: (e) => factura(e).numero ?? '…' },
             { titulo: 'Cliente / proveedor', celda: (e) => factura(e).quien ?? '' },
             { titulo: 'En Xero', celda: (e) => e.estado === 'enviado' ? `${e.xero_numero} · ${e.xero_estado === 'DRAFT' ? 'borrador' : 'aprobada'}`
-              : e.estado === 'pendiente' ? 'pendiente' : `error: ${e.ultimo_error ?? ''}` },
+              : e.estado === 'pendiente' ? 'pendiente' : e.estado === 'anulado' ? `${e.xero_numero ?? ''} · anulado (también en Xero)`
+              : e.estado === 'por_anular' ? `${e.xero_numero ?? ''} · por anular en Xero` : `error: ${e.ultimo_error ?? ''}` },
             { titulo: 'PDF', celda: (e) => e.adjunto_ruta ? 'adjuntado' : e.adjunto_error ? `error: ${e.adjunto_error}` : '—' },
             { titulo: 'Cuándo', celda: (e) => cuando(e.enviado_en ?? e.creado_en) },
           ]} />
