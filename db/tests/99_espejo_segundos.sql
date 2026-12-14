@@ -75,7 +75,8 @@ begin
   perform anular('venta', v, 'prueba 047');
   plan := sheet_planear(100);
   select x into a from jsonb_array_elements(plan -> 'asignaciones') x where x ->> 'tabla' = 'venta';
-  assert (a ->> 'anulado')::boolean and (a ->> 'fila')::int = 3, format('R-72 lo anulado sale con su fila: %s', a);
+  assert (a ->> 'anulado')::boolean and (a ->> 'fila')::int = 3 and a ->> 'antes' is not null,
+    format('R-72 lo anulado sale con su fila y el ID que debe tener antes de borrarla: %s', a);
   assert (select r -> 'deleteDimension' -> 'range' from jsonb_array_elements(plan -> 'requests') r
           where r ? 'deleteDimension') = '{"sheetId": 11, "dimension": "ROWS", "startIndex": 2, "endIndex": 3}'::jsonb
      and plan -> 'requests' -> -1 ? 'deleteDimension', format('R-72 su fila se elimina al final del lote: %s', plan -> 'requests');

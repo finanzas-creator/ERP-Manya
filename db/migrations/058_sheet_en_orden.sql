@@ -58,8 +58,10 @@ begin
       v_nueva := v_fila is null;
       -- R-72: lo anulado se elimina de su pestaña al final del lote (las filas de abajo suben: no quedan huecos)
       if v_anulado then
+        -- 'antes': el ID que debe tener la fila en la columna A; si el sheet dice otra cosa, no se borra nada
         v_asign := v_asign || jsonb_build_array(jsonb_build_object('tabla', t, 'id', r ->> 'rid', 'version', v_version,
-          'hoja', v_hoja, 'fila', v_fila, 'nueva', false, 'anulado', true, 'esperado', '{}'::jsonb));
+          'hoja', v_hoja, 'fila', v_fila, 'nueva', false, 'anulado', true, 'esperado', '{}'::jsonb,
+          'antes', coalesce(r ->> 'codigo_sheet', r ->> 'a_codigo')));
         continue;
       end if;
       if t = 'venta' and v_nueva and (lower(r ->> 'codigo') = any(v_nuevos)

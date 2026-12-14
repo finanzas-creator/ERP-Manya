@@ -78,6 +78,22 @@ async function conFiltros(token: string, id: string, requests: unknown[]) {
   return { requests: [...quitar, ...requests, ...poner], filtros: conFiltro.map((h) => h.properties.title) }
 }
 
+type Asignacion = { tabla: string; hoja: string; fila: number; anulado: boolean; antes?: string | null }
+const normal = (x: unknown) => String(x ?? '').toLowerCase().replace(/\s/g, '')
+
+/** R-72: antes de eliminar la fila de un registro anulado se lee su columna A: debe ser el ID de ese registro. Si no
+ *  lo es (alguien movió o borró filas a mano), no se escribe ni se borra nada y queda el aviso para revisarlo. */
+async function revisarAntesDeBorrar(token: string, plan: Plan) {
+  const borrar = (plan.asignaciones as Asignacion[]).filter((a) => a.anulado)
+  if (!borrar.length) return
+  const q = borrar.map((a) => `ranges=${encodeURIComponent(`'${a.hoja}'!A${a.fila}`)}`).join('&')
+  const leido = await google(token, `${plan.spreadsheet_id}/values:batchGet?${q}&valueRenderOption=FORMATTED_VALUE`)
+  const distintos = borrar.map((a, i) => ({ a, dice: leido.valueRanges?.[i]?.values?.[0]?.[0] ?? '' }))
+    .filter(({ a, dice }) => !a.antes || normal(dice) !== normal(a.antes))
+    .map(({ a, dice }) => `${a.hoja} fila ${a.fila}: se esperaba "${a.antes ?? '(sin ID)'}" y dice "${dice}"`)
+  if (distintos.length) throw new Error(`No se borra ninguna fila: ${distintos.join(' · ')} (¿se movieron filas a mano?)`)
+}
+
 Deno.serve(async (req) => {
   const sync = req.headers.get('x-sync-token') ?? ''
   if (!sync || (await rpc('xero_sync_autorizado', { p_token: sync })) !== true) return responder({ error: 'No autorizado' }, 401)
@@ -92,6 +108,7 @@ Deno.serve(async (req) => {
       token ||= await tokenGoogle()
       try {
         if (plan.requests.length) {
+          await revisarAntesDeBorrar(token, plan)
           const lote = await conFiltros(token, plan.spreadsheet_id, plan.requests)
           await google(token, `${plan.spreadsheet_id}:batchUpdate`, 'POST', { requests: lote.requests })
           // queda en la bitácora (Integraciones → Sheet espejo) para que se sepa que la pestaña tenía un filtro
