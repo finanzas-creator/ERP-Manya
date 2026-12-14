@@ -1,8 +1,8 @@
--- 062 · Morosos: una deuda menor a config.moroso_minimo_usd no hace moroso al cliente (R-37).
--- Decisión del dueño (14-dic-2026): "tolerable pero menores a 10 usd".
-alter table config add column moroso_minimo_usd numeric(12,2) not null default 10 check (moroso_minimo_usd >= 0);
+-- 062 · Morosos: una deuda atrasada de hasta config.moroso_minimo_usd se tolera (R-37).
+-- Decisión del dueño (14-dic-2026): se toleran hasta US$ 13 (así Charla y Chela, US$ 12.07, no es moroso).
+alter table config add column moroso_minimo_usd numeric(12,2) not null default 13 check (moroso_minimo_usd >= 0);
 
--- R-37: moroso = deuda con más de config.morosidad_dias de atraso que suma al menos
+-- R-37: moroso = deuda con más de config.morosidad_dias de atraso que suma más de
 -- config.moroso_minimo_usd. Mismas columnas que en 022.
 create or replace view v_morosidad with (security_invoker = true) as
 with deuda as (
@@ -17,7 +17,7 @@ with deuda as (
 )
 select d.cliente_id, d.cliente, d.vencido_usd, coalesce(d.moroso_usd, 0) as moroso_usd, d.dias_atraso,
        d.comprobantes_vencidos,
-       d.dias_atraso > (cfg()).morosidad_dias and coalesce(d.moroso_usd, 0) >= (cfg()).moroso_minimo_usd as moroso,  -- R-37
+       d.dias_atraso > (cfg()).morosidad_dias and coalesce(d.moroso_usd, 0) > (cfg()).moroso_minimo_usd as moroso,  -- R-37
        u.fecha as ultima_gestion, u.tipo as ultima_tipo, u.detalle as ultima_detalle,
        u.compromiso_fecha, u.compromiso_monto, u.proximo_paso, u.proxima_fecha,
        case

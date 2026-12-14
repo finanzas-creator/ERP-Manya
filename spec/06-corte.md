@@ -38,7 +38,7 @@ sigue cargando desde el sheet (R-71).
 | ⬜ 059 | Solo las cuentas en uso para cobros y pagos nuevos (Roy, Banco F, Banco Y, BBVA y NC inactivas); consultas de la app hasta 20 s | 14/12 |
 | ⬜ 060 | Lo anulado en el sistema se anula también en Xero (borrador: se elimina; aprobado: Void, después de sus pagos) (R-74, R-77) | 14/12 |
 | ⬜ 061 | Auditoría 14/12: servicios activos sin ventas anuladas; TC de SUNAT cada hora hasta tenerlo, con bitácora (R-06, R-81) | 14/12 |
-| ⬜ 062 | Morosos: una deuda atrasada menor a US$ 10 (config) se tolera y no cuenta como moroso (R-37) | 14/12 |
+| ⬜ 062 | Morosos: una deuda atrasada de hasta US$ 13 (config) se tolera y no cuenta como moroso (R-37) | 14/12 |
 
 `python3 db/supabase.py eiygcmpsbopcgfgnxwhr db/migrations/0NN_….sql`, una por una. 040 se puede aplicar con
 `datos_desde_sheet` todavía en *sí* (no encola nada); 044 en adelante, **después de apagar la carga desde el
