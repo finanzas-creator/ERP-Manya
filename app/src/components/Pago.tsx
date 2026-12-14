@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCuentas } from '../lib/catalogos'
 import { ok, supabase } from '../lib/supabase'
+import { subirArchivo } from '../lib/archivos'
 import { dinero, hoyISO } from '../lib/formato'
 import { Boton, Campo, Input, MensajeError, Modal, Select } from './ui'
 
@@ -18,6 +19,7 @@ export function PagoModal({ objetivo, onCerrar }: { objetivo: Objetivo; onCerrar
   const [tc, setTc] = useState(1)
   const [monto, setMonto] = useState('')
   const [operacion, setOperacion] = useState('')
+  const [constancia, setConstancia] = useState<File | null>(null)
   const cuenta = cuentas?.find((c) => c.id === cuentaId)
   // R-39: primero las cuentas de la empresa que emitió el comprobante
   const propia = (c: { empresa_id: number | null }) => !objetivo.empresaId || !c.empresa_id || c.empresa_id === objetivo.empresaId
@@ -42,11 +44,15 @@ export function PagoModal({ objetivo, onCerrar }: { objetivo: Objetivo; onCerrar
       const m = Number(monto)
       if (!cuenta || !(m > 0)) throw new Error('Completa cuenta y monto')
       const tcPago = cuenta.moneda === 'USD' ? 1 : tc
+      // R-43: la constancia del depósito (va a la factura en Xero, R-78)
+      const ruta = constancia ? await subirArchivo('constancias', `cobros/${objetivo.id}`, constancia) : null
       if (objetivo.tipo === 'cuota') {
-        ok(await supabase.from('pago').insert({ cuota_id: objetivo.id, fecha, cuenta_id: cuenta.id, monto: m, tc: tcPago, numero_operacion: operacion.trim() || null }))
+        ok(await supabase.from('pago').insert({ cuota_id: objetivo.id, fecha, cuenta_id: cuenta.id, monto: m, tc: tcPago,
+          numero_operacion: operacion.trim() || null, constancia: ruta }))
       } else {
         ok(await supabase.rpc('registrar_pago_comprobante', {
-          p_comprobante: objetivo.id, p_fecha: fecha, p_cuenta: cuenta.id, p_monto: m, p_tc: tcPago, p_numero_operacion: operacion.trim() || null }))
+          p_comprobante: objetivo.id, p_fecha: fecha, p_cuenta: cuenta.id, p_monto: m, p_tc: tcPago, p_numero_operacion: operacion.trim() || null,
+          p_constancia: ruta }))
       }
     },
     onSuccess: () => { qc.invalidateQueries(); onCerrar() },
@@ -77,6 +83,8 @@ export function PagoModal({ objetivo, onCerrar }: { objetivo: Objetivo; onCerrar
         {cuenta?.moneda === 'PEN' && (
           <Campo label="Tipo de cambio"><Input type="number" step="0.001" value={tc} onChange={(e) => setTc(Number(e.target.value))} /></Campo>
         )}
+        <div className="sm:col-span-2"><Campo label="Constancia del depósito" ayuda="Opcional; se puede subir después. Se adjunta a la factura en Xero.">
+          <input type="file" accept="application/pdf,image/*" onChange={(e) => setConstancia(e.target.files?.[0] ?? null)} /></Campo></div>
       </div>
       {objetivo.tipo === 'comprobante' && <p className="mt-3 text-xs text-t3">El monto se reparte entre las cuotas del comprobante según su saldo (R-32).</p>}
       <div className="mt-4"><MensajeError error={guardar.error} /></div>

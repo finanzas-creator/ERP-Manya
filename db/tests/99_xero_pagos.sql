@@ -28,6 +28,24 @@ begin
   update pago set numero_operacion = '778899' where operacion = op;
   select e into x from jsonb_array_elements(xero_pagos_pendientes(50)) e where (e ->> 'pago')::bigint = xp;
   assert x -> 'payment' ->> 'Reference' = 'Op. 778899 · ERP ' || op, format('R-78 referencia con N° de operación: %s', x);
+  -- la constancia del cobro se adjunta a su factura cuando el pago ya está en Xero; se puede subir después
+  declare f boolean := false; begin
+    begin perform adjuntar_constancia_cobro(op, 'x.pdf'); exception when others then f := sqlerrm like 'R-43%'; end;
+    assert f, 'R-43 sin sesión no se sube la constancia';
+  end;
+  insert into usuario (id, email, rol) values ('00000000-0000-0000-0000-0000000000a1', 'admin-xp@manya.pe', 'admin');
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1"}', true);
+  assert adjuntar_constancia_cobro(op, 'cobros/op-778899.pdf') = 2, 'R-43 la constancia va a toda la operación';
+  assert (select constancia from v_operacion_pago where operacion = op) = 'cobros/op-778899.pdf', 'R-43 la operación muestra su constancia';
+  assert not exists (select 1 from jsonb_array_elements(xero_pago_adjuntos_pendientes(10)) e where (e ->> 'pago')::bigint = xp),
+    'R-78 la constancia espera a que el cobro esté en Xero';
+  update xero_documento set estado = 'enviado' where xero_id = 'inv-p';
+  perform xero_pago_resultado(xp, 'enviado', 'pay-0', null);
+  select e into x from jsonb_array_elements(xero_pagos_pendientes(50)) e where (e ->> 'pago')::bigint = xp;
+  select e into x from jsonb_array_elements(xero_pago_adjuntos_pendientes(10)) e where (e ->> 'pago')::bigint = xp;
+  assert x ->> 'xero_id' = 'inv-p' and x ->> 'nombre' like 'Constancia_Op_778899_%', format('R-78 constancia del cobro a la factura: %s', x);
+  perform xero_pago_adjunto_resultado(xp, 'cobros/op-778899.pdf', true, null);
+  update xero_pago set estado = 'pendiente', xero_id = null where id = xp;   -- sigue la prueba como antes
 
   -- sin banco de Xero para su cuenta queda con el motivo
   update xero_banco set cuenta_id = null where account_id = 'acc-usd';

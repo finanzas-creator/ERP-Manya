@@ -5,6 +5,7 @@ import { fecha, hoyISO } from '../lib/formato'
 import { useEmpresas } from '../lib/catalogos'
 import { useRol } from '../lib/sesion'
 import { subirArchivo, verArchivo } from '../lib/archivos'
+import { ConstanciaCelda } from '../components/Constancia'
 import { MontoDoble, PorMoneda } from '../lib/moneda'
 import { Boton, Campo, Card, Estado, Input, MensajeError, Modal, Nota, Panel, Renglon, Select, Tabla, Titulo } from '../components/ui'
 import type { Fila } from '../lib/db'
@@ -265,7 +266,8 @@ function DetalleDocumento({ id, onCerrar }: { id: string; onCerrar: () => void }
         { titulo: 'Fecha', celda: (p) => <span className={p.anulado ? 'line-through' : ''}>{fecha(p.fecha)}</span> },
         { titulo: 'Cuenta', celda: (p) => <>{p.cuenta}{p.es_detraccion && <div className="text-xs text-t3">detracción</div>}</> },
         { titulo: 'Monto', derecha: true, celda: (p) => <MontoDoble v={p.monto} moneda={p.moneda_cuenta} /> },
-        { titulo: 'Constancia', celda: (p) => p.constancia ? <button className="underline" onClick={() => verArchivo('constancias', p.constancia!)}>ver</button> : '—' },
+        { titulo: 'Constancia', celda: (p) => <ConstanciaCelda ruta={p.constancia} prefijo={`pagos-proveedor/${id}`} puedeSubir={!p.anulado}
+            guardar={async (ruta) => ok(await supabase.rpc('adjuntar_constancia_pago_recibido', { p_pago: p.id!, p_ruta: ruta }))} /> },
       ]} />
       {accion === 'pago' && <PagoProveedor doc={d} onCerrar={() => setAccion(null)} />}
       {accion === 'anular' && <AnularDocumento id={id} onCerrar={() => setAccion(null)} />}
