@@ -47,6 +47,7 @@ export type Database = {
       sheet_pendiente: { Row: { tabla: string; registro_id: string; desde: string; version: number }; Insert: Partial<{ tabla: string; registro_id: string; desde: string; version: number }>; Update: Partial<{ tabla: string; registro_id: string; desde: string; version: number }>; Relationships: [] }
       sheet_turno: { Row: { id: number; desde: string | null }; Insert: Partial<{ id: number; desde: string | null }>; Update: Partial<{ id: number; desde: string | null }>; Relationships: [] }
       sub_area: { Row: { id: number; nombre: string; grupo: Enums['grupo_costo']; linea_id: number | null }; Insert: Partial<{ id: number; nombre: string; grupo: Enums['grupo_costo']; linea_id: number | null }>; Update: Partial<{ id: number; nombre: string; grupo: Enums['grupo_costo']; linea_id: number | null }>; Relationships: [] }
+      tc_sunat_intento: { Row: { id: number; en: string; resultado: string }; Insert: Partial<{ id: number; en: string; resultado: string }>; Update: Partial<{ id: number; en: string; resultado: string }>; Relationships: [] }
       tipo_cambio_mensual: { Row: { periodo: string; tc: number; fuente: string | null }; Insert: Partial<{ periodo: string; tc: number; fuente: string | null }>; Update: Partial<{ periodo: string; tc: number; fuente: string | null }>; Relationships: [] }
       tipo_cambio_sunat: { Row: { fecha: string; compra: number; venta: number; obtenido_en: string }; Insert: Partial<{ fecha: string; compra: number; venta: number; obtenido_en: string }>; Update: Partial<{ fecha: string; compra: number; venta: number; obtenido_en: string }>; Relationships: [] }
       tipo_gestion: { Row: { id: number; nombre: string; activo: boolean }; Insert: Partial<{ id: number; nombre: string; activo: boolean }>; Update: Partial<{ id: number; nombre: string; activo: boolean }>; Relationships: [] }
@@ -221,6 +222,7 @@ export type Database = {
       tipo_comprobante_sheet: { Args: Record<string, unknown>; Returns: unknown }
       tolerancia_usd: { Args: Record<string, unknown>; Returns: unknown }
       xero_asignar_empresas: { Args: Record<string, unknown>; Returns: unknown }
+      xero_encolar_anulacion: { Args: Record<string, unknown>; Returns: unknown }
       xero_encolar_bill: { Args: Record<string, unknown>; Returns: unknown }
       xero_encolar_comprobante: { Args: Record<string, unknown>; Returns: unknown }
       xero_encolar_pago: { Args: Record<string, unknown>; Returns: unknown }

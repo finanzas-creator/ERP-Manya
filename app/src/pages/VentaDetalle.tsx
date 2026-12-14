@@ -98,7 +98,7 @@ export default function VentaDetalle() {
                     {v.estado_plan === 'falta_planificar' ? 'Falta planificar' : 'Excede la venta en'} {dinero(Math.abs(v.falta_planificar ?? 0), v.moneda)}</span>}
                   {puedeAgregar('cuota') && <Boton onClick={() => setEditar('nueva')}>+ Cuota</Boton>}
                 </div>}>
-            <Tabla<Cuota> filas={cuotas.data} clave={(c) => c.id!} columnas={[
+            <Tabla<Cuota> compacta filas={cuotas.data} clave={(c) => c.id!} columnas={[
               { titulo: 'Cuota', celda: (c) => <>
                 <div>{c.orden}. {c.concepto}</div>
                 <div className="text-xs text-t3">{c.comprobante_id ? (comp(c.comprobante_id)?.serie_numero ?? 'Comanda') : 'Sin comprobante'}</div>

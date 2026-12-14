@@ -79,7 +79,9 @@ export default function Facturacion() {
         <Tabla filas={filas} clave={(c) => c.id!} onFila={(c) => setAbierto(c.id!)} vacio="No hay comprobantes con estos filtros" columnas={[
           { titulo: 'Comprobante', celda: (c) => <><div className="whitespace-nowrap font-medium">{c.serie_numero ?? 'Comanda'}</div><div className="text-xs text-t3">{c.empresa} · {TIPOS[c.tipo!]}</div></> },
           { titulo: 'Cliente', celda: (c) => <><div>{c.cliente}</div>{c.cliente_ruc && <div className="text-xs text-t3">RUC {c.cliente_ruc}</div>}</> },
-          { titulo: 'Emisión', celda: (c) => <span className="whitespace-nowrap">{fecha(c.fecha_emision)}</span> },
+          { titulo: 'Emisión · vence', celda: (c) => <><div className="whitespace-nowrap">{fecha(c.fecha_emision)}</div>
+            {c.vencimiento && !['pagada', 'anulado', 'sin_efecto'].includes(c.estado ?? '') &&
+              <div className={`text-xs whitespace-nowrap ${c.estado === 'vencida' ? 'text-critical' : 'text-t3'}`}>vence {fecha(c.vencimiento)}</div>}</> },
           { titulo: 'Total', derecha: true, celda: (c) => <MontoDoble v={c.total} moneda={c.moneda} /> },
           { titulo: 'Saldo', derecha: true, celda: (c) => c.saldo == null ? '—' : <MontoDoble v={c.saldo} moneda={c.moneda} /> },
           { titulo: 'Estado', celda: (c) => <><Estado valor={c.estado} />{(c.notas_credito ?? 0) > 0 && c.estado !== 'sin_efecto' && <div className="mt-0.5 text-xs text-t3">con nota de crédito</div>}</> },

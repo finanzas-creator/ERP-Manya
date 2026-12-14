@@ -34,6 +34,7 @@ export default function Resumen() {
   const disponibles = useMemo(() => (meses.data ?? []).map((m) => m.periodo!).filter((p) => p <= mesActual()), [meses.data])
   const [elegido, setElegido] = useState<string | null>(null)
   const [detalle, setDetalle] = useState<Detalle | null>(null)
+  const { verEn } = useVerEn()
   const periodo = elegido ?? disponibles.at(-1) ?? mesActual()
   const m = meses.data?.find((x) => x.periodo === periodo)
   const anterior = meses.data?.find((x) => x.periodo === sumarMeses(periodo, -1))
@@ -82,8 +83,9 @@ export default function Resumen() {
           detalle={`margen ${pct(m?.margen)}`} tono={(m?.gp_usd ?? 0) < 0 ? 'critical' : undefined} />
         <Kpi label="Facturado en el mes" valor={usd(m?.facturado_usd, periodo)} onClick={() => setDetalle('facturado')}
           detalle={`con IGV · ${m?.comprobantes ?? 0} comprobantes`} />
-        <Kpi label="Ingreso cobrado" valor={soles(c.ingreso_pen)} onClick={() => setDetalle('cobrado')}
-          detalle={`${usdFijo(c.ingreso_usd)} · sin IGV ni pauta, base caja`} />
+        {/* R-45 se calcula en soles; se muestra en la moneda elegida (R-08) con la otra al lado */}
+        <Kpi label="Ingreso cobrado" valor={verEn === 'PEN' ? soles(c.ingreso_pen) : usdFijo(c.ingreso_usd)} onClick={() => setDetalle('cobrado')}
+          detalle={`${verEn === 'PEN' ? usdFijo(c.ingreso_usd) : soles(c.ingreso_pen)} · sin IGV ni pauta, base caja`} />
       </div>
 
       <SaldosBancos />
@@ -141,7 +143,8 @@ export default function Resumen() {
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card titulo={`Ventas por categoría · ${mesLargo(periodo)}`}>
           <div className="p-4">
-            <Barras filas={ventasCategoria.map((c) => ({ clave: `${c.categoria}-${c.modalidad}`, label: c.categoria,
+            <Barras filas={ventasCategoria.map((c) => ({ clave: `${c.categoria}-${c.modalidad}`,
+              label: ventasCategoria.filter((x) => x.categoria === c.categoria).length > 1 ? `${c.categoria} · ${c.modalidad}` : c.categoria,
               valor: c.ventas_usd ?? 0, texto: usd(c.ventas_usd) }))} />
             <div className="mt-4 rounded-lg border border-dashed border-line bg-s2 p-3">
               <div className="flex items-baseline justify-between text-sm">

@@ -44,12 +44,12 @@ export function Kpi({ label, valor, detalle, tono, onClick }:
       {label}
       {onClick && <span className="text-t3 opacity-0 transition group-hover:opacity-100"><Icono nombre="lupa" className="size-3.5" /></span>}
     </div>
-    <div className={`num mt-1 text-2xl font-semibold tracking-tight ${color}`}>{valor}</div>
+    <div className={`num mt-1 text-xl font-semibold tracking-tight break-words sm:text-2xl ${color}`}>{valor}</div>
     {detalle && <div className="mt-0.5 text-xs text-t3">{detalle}</div>}
   </>
   return onClick
-    ? <button onClick={onClick} className="group flex w-full flex-col rounded-xl border border-line bg-s1 px-4 py-3 text-left transition hover:border-accent hover:shadow-sm">{contenido}</button>
-    : <div className="rounded-xl border border-line bg-s1 px-4 py-3">{contenido}</div>
+    ? <button onClick={onClick} className="group flex w-full min-w-0 flex-col rounded-xl border border-line bg-s1 px-3 py-3 text-left transition hover:border-accent hover:shadow-sm sm:px-4">{contenido}</button>
+    : <div className="min-w-0 rounded-xl border border-line bg-s1 px-3 py-3 sm:px-4">{contenido}</div>
 }
 
 // Años que ofrecen los selectores: los diez últimos y el siguiente.

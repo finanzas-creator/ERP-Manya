@@ -271,7 +271,8 @@ function Liquidez() {
       <Card>
         <Tabla filas={data} clave={(t) => String(t.tramo)} onFila={(t) => setAbierto(abierto === t.tramo ? null : t.tramo!)} columnas={[
           { titulo: 'Quincena', celda: (t) => <span className="whitespace-nowrap font-medium">{etiqueta(t.desde!, t.hasta!)}</span> },
-          { titulo: 'Entra', derecha: true, celda: (t) => <><div>{usd(t.entradas)}</div>{(t.entradas_estimadas ?? 0) > 0 && <div className="text-xs text-t3">{usd(t.entradas_estimadas)} estimado</div>}</> },
+          // lo firme y lo estimado por separado: "Entra" es lo firme; debajo, lo que se estima cobrar además
+          { titulo: 'Entra (firme)', derecha: true, celda: (t) => <><div>{usd((t.entradas ?? 0) - (t.entradas_estimadas ?? 0))}</div>{(t.entradas_estimadas ?? 0) > 0 && <div className="text-xs text-t3">+ {usd(t.entradas_estimadas)} estimado</div>}</> },
           { titulo: 'Sale', derecha: true, celda: (t) => usd(t.salidas) },
           { titulo: 'Saldo firme', derecha: true, celda: (t) => <span className={(t.saldo_final_firme ?? 0) < 0 ? 'text-critical' : ''}>{usd(t.saldo_final_firme)}</span> },
           { titulo: 'Saldo con lo estimado', derecha: true, celda: (t) => <span className={(t.saldo_final ?? 0) < 0 ? 'text-critical' : ''}>{usd(t.saldo_final)}</span> },
@@ -293,7 +294,7 @@ function Seccion({ n: num, titulo, resumen, abierta = false, children }: { n: st
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-4 py-3 group-open:mb-2 group-open:border group-open:border-line group-open:bg-s1 [&::-webkit-details-marker]:hidden">
         <span className="grid size-6 shrink-0 place-items-center rounded-full bg-t1 text-[11px] font-bold text-s1">{num}</span>
         <span className="font-semibold">{titulo}</span>
-        <span className="min-w-0 flex-1 text-sm text-t2">{resumen}</span>
+        <span className="order-last min-w-0 basis-full text-sm text-t2 sm:order-none sm:basis-0 sm:flex-1">{resumen}</span>
         <span className="text-xs text-t3 group-open:hidden">Ver ▾</span><span className="hidden text-xs text-t3 group-open:inline">Ocultar ▴</span>
       </summary>
       {children}

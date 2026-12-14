@@ -48,6 +48,9 @@ function TipoCambio() {
   const cerrado = (p: string) => cierres.data?.some((c) => c.periodo === p)
   const siguiente = sumarMeses(tc.data?.[0]?.periodo ?? mesActual(), 1)
   const sunat = useQuery({ queryKey: ['tc_sunat'], queryFn: async () => ok(await supabase.from('tipo_cambio_sunat').select('*').order('fecha', { ascending: false }).limit(7)) })
+  // R-06: último intento de traer el TC de SUNAT (se intenta cada hora hasta tenerlo)
+  const intento = useQuery({ queryKey: ['tc-sunat-intento'], queryFn: async () =>
+    ok(await supabase.from('tc_sunat_intento').select('en, resultado').order('id', { ascending: false }).limit(1)) })
   const actualizar = useMutation({
     mutationFn: async () => ok(await supabase.rpc('actualizar_tc_sunat')) as unknown as string,
     onSuccess: () => qc.invalidateQueries(),
@@ -68,6 +71,8 @@ function TipoCambio() {
         <span className="font-medium">SUNAT venta:</span>
         {sunat.data!.map((d) => <span key={d.fecha} className="num">{fecha(d.fecha).slice(0, 6)} {Number(d.venta).toFixed(3)}</span>)}
       </div>}
+      {intento.data?.[0] && <div className="border-b border-line px-4 py-1.5 text-xs text-t3">Último intento automático:{' '}
+        {new Date(intento.data[0].en).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · {intento.data[0].resultado}</div>}
       <Tabla filas={tc.data} clave={(t) => t.periodo} columnas={[
         { titulo: 'Mes', celda: (t) => mesLargo(t.periodo) },
         { titulo: 'TC', derecha: true, celda: (t) => Number(t.tc).toFixed(4) },

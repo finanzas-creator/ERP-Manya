@@ -37,6 +37,7 @@ sigue cargando desde el sheet (R-71).
 | ⬜ 058 | Sheet en orden: lo nuevo después del último registro; lo anulado se elimina (las filas de abajo suben) (R-72) | 14/12 |
 | ⬜ 059 | Solo las cuentas en uso para cobros y pagos nuevos (Roy, Banco F, Banco Y, BBVA y NC inactivas); consultas de la app hasta 20 s | 14/12 |
 | ⬜ 060 | Lo anulado en el sistema se anula también en Xero (borrador: se elimina; aprobado: Void, después de sus pagos) (R-74, R-77) | 14/12 |
+| ⬜ 061 | Auditoría 14/12: servicios activos sin ventas anuladas; TC de SUNAT cada hora hasta tenerlo, con bitácora (R-06, R-81) | 14/12 |
 
 `python3 db/supabase.py eiygcmpsbopcgfgnxwhr db/migrations/0NN_….sql`, una por una. 040 se puede aplicar con
 `datos_desde_sheet` todavía en *sí* (no encola nada); 044 en adelante, **después de apagar la carga desde el
@@ -96,6 +97,9 @@ Todo esto ya está publicado y probado en https://manya-erp-copia.pages.dev:
   un documento aprobado en Xero y lo que haya que anular (R-76, R-78).
 - ⬜ Encabezado: con el sistema como fuente dice "Fuente: el sistema (el sheet es su espejo)".
 - ⬜ Solo las cuentas en uso al registrar cobros y pagos (migración 059).
+- ⬜ **Auditoría del 14/12:** Gerencia y tarjetas legibles en el celular; Liquidez separa lo firme de lo estimado; Ingreso
+  cobrado en la moneda elegida; Ventas por categoría distingue mensual y proyecto; Facturación muestra el vencimiento;
+  plan de pagos de la venta compacto; Configuración muestra el último intento del TC de SUNAT.
 
 ## 6. Datos de prueba que NO pasan al original
 - HOLDINGD (V-008979, E001-5000) y los clientes "PRUEBA …" (V-008980 a V-008985, E001-5001 a 5004, MM E001-1290):
