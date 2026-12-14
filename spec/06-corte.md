@@ -8,9 +8,9 @@ sigue cargando desde el sheet (R-71).
 ## 0. Antes del corte (sin tocar el original)
 - ✅ **Fórmula "Pago de detracción" (columna O del plan de facturación) en el sheet original.** Faltaba desde la
   fila 5650; el dueño la completó (revisado el 14/12: O5650 en adelante tiene la fórmula).
-- ⬜ En el sheet original, cambiar los **filtros** de las pestañas espejo por **vistas de filtro**: con un filtro
-  que oculta filas, Google rechaza copiar formato y fórmulas a la fila nueva. *(14/12: "Contratos" tiene un filtro
-  activo que oculta filas por cliente; "Plan de facturacion" y "Pagos de facturas" tienen filtro sin criterio.)*
+- ✅ ~~Cambiar los filtros por vistas de filtro~~: ya no bloquea. Si una pestaña espejo tiene un filtro que oculta
+  filas, el sistema lo quita para escribir y lo vuelve a poner igual, y lo anota en Integraciones → Sheet espejo
+  (probado en la copia el 14/12). Igual conviene usar **vistas de filtro** para no cambiar lo que ven los demás.
 - ⬜ Revisión final del dueño de producto en la copia (viernes 11/12).
 
 ## 1. Correcciones de base (migraciones, en este orden)
@@ -30,6 +30,8 @@ sigue cargando desde el sheet (R-71).
 | ⬜ 051 | Cuentas por pagar: comprobantes recibidos, aprobación, pagos con constancia, bill en Xero con su archivo (R-77) | 9/12 (falta la prueba del dueño con un PDF) |
 | ⬜ 052 | Cobros y pagos → Xero en su banco; anulados se eliminan; correspondencia de bancos (R-78) | 9/12 (se prueba al aprobar una factura en Xero) |
 | ⬜ 053 | Plan de liquidez por quincena (R-79) | 9/12 |
+| ⬜ 054 | Por pagar con su detalle (líneas impresas) y detracción; IGV repartido en el bill de Xero (R-77) | 14/12 |
+| ⬜ 055 | Bitácora del sheet espejo a la vista del Administrador (Integraciones → Sheet espejo) (R-72) | 14/12 |
 
 `python3 db/supabase.py eiygcmpsbopcgfgnxwhr db/migrations/0NN_….sql`, una por una. 040 se puede aplicar con
 `datos_desde_sheet` todavía en *sí* (no encola nada); 044 en adelante, **después de apagar la carga desde el

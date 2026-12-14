@@ -31,6 +31,8 @@ async function funcionXero(accion: string) {
 }
 
 /** R-73: conectar, probar y desconectar Xero. Solo el Administrador ve Configuración (R-80). */
+type Escritura = { id: number; en: string; accion: string; resultado: string; detalle: { registros?: number; filas?: number; avisos?: string[]; errores?: string[]; error?: string } | null }
+
 export default function Integraciones() {
   const qc = useQueryClient()
   const vuelta = new URLSearchParams(window.location.search)
@@ -71,6 +73,9 @@ export default function Integraciones() {
   const pagosXero = useQuery({ queryKey: ['xero-pagos'], enabled: !!c, refetchInterval: 30000, queryFn: async () =>
     ok(await supabase.from('xero_pago').select('id, pago_id, pago_recibido_id, estado, ultimo_error, creado_en, enviado_en').order('id', { ascending: false }).limit(20)) as unknown as PagoXero[] })
   const actualizar = useMutation({ mutationFn: () => funcionXero('bancos'), onSuccess: () => qc.invalidateQueries() })
+  // R-72: bitácora del espejo en el sheet: escrituras, verificaciones, avisos (p. ej. un filtro quitado y repuesto) y errores
+  const espejo = useQuery({ queryKey: ['sheet-bitacora'], refetchInterval: 30000, queryFn: async () =>
+    ok(await supabase.from('v_sheet_escritura').select('*').order('en', { ascending: false }).limit(15)) as unknown as Escritura[] })
 
   const elegir = useMutation({
     mutationFn: async ({ id, cambio }: { id: string; cambio: Partial<Pick<Banco, 'empresa_id' | 'uso' | 'mostrar'> & { cuenta_id: number | null }> }) =>
@@ -145,6 +150,20 @@ export default function Integraciones() {
         <Nota>El saldo es el de Xero ({cuando(bancos.data?.find((b) => b.actualizado_en)?.actualizado_en ?? null)}): es tan actual como lo conciliado en Xero. Se actualiza cada hora. Solo las cuentas marcadas se ven en el sistema; operativas y caja suman como disponible. Xero informa todo en soles: el saldo en soles es el exacto; el de las cuentas en dólares se muestra aproximado (≈) con el TC del mes del sistema.</Nota>
         <MensajeError error={actualizar.error ?? elegir.error} />
       </Card>}
+      <Card titulo="Sheet espejo" className="lg:col-span-2">
+        <Tabla compacta filas={espejo.data ?? []} clave={(e) => String(e.id)} vacio="Aún no hay escrituras en el sheet"
+          columnas={[
+            { titulo: 'Cuándo', celda: (e) => cuando(e.en) },
+            { titulo: 'Qué', celda: (e) => e.accion === 'verificacion' ? 'Verificación (relectura)' : 'Escritura' },
+            { titulo: 'Resultado', celda: (e) => <span className={e.resultado === 'ok' ? '' : 'text-critical'}>{e.resultado}</span> },
+            { titulo: 'Detalle', celda: (e) => {
+              const d = e.detalle ?? {}
+              const partes = [d.registros != null ? `${d.registros} registros` : '', d.filas != null ? `${d.filas} filas` : '',
+                ...(d.avisos ?? []), ...(d.errores ?? []), d.error ?? ''].filter(Boolean)
+              return <span className="text-xs">{partes.join(' · ')}</span> } },
+          ]} />
+        <Nota>El sistema escribe en el sheet en segundos y relee lo escrito para verificarlo. Si una pestaña tiene un filtro, lo quita para escribir y lo vuelve a poner igual; queda anotado aquí. Para filtrar sin afectar a nadie, usa Datos → Vistas de filtro.</Nota>
+      </Card>
       {c && <Card titulo="Cobros y pagos enviados a Xero" className="lg:col-span-2">
         <Tabla compacta filas={pagosXero.data ?? []} clave={(p) => String(p.id)} vacio="Aún no hay cobros ni pagos para Xero"
           columnas={[

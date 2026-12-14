@@ -45,6 +45,39 @@ async function google(token: string, ruta: string, metodo = 'GET', cuerpo?: unkn
   return j
 }
 
+/** Hojas (sheetId) que toca un lote de cambios. */
+function hojasDe(x: unknown, s = new Set<number>()): Set<number> {
+  if (Array.isArray(x)) x.forEach((y) => hojasDe(y, s))
+  else if (x && typeof x === 'object')
+    for (const [k, v] of Object.entries(x)) { if (k === 'sheetId' && typeof v === 'number') s.add(v); else hojasDe(v, s) }
+  return s
+}
+
+type Filtro = { range: Record<string, number>; filterSpecs?: { filterCriteria?: object }[]; criteria?: Record<string, object> }
+
+/** Un filtro sin criterios (solo el embudo puesto) no oculta nada: se deja como está. */
+const ocultaFilas = (f: Filtro) => [...(f.filterSpecs ?? []).map((x) => x.filterCriteria ?? {}), ...Object.values(f.criteria ?? {})]
+  .some((c) => Object.keys(c).length > 0)
+
+/** R-72: un filtro de la pestaña (no una vista de filtro) oculta filas y Google rechaza copiar formato y fórmulas sobre
+ *  ellas. Se quita para escribir y se vuelve a poner igual (mismos criterios, sin reordenar), en el mismo lote: Google
+ *  aplica todo o nada. Su rango queda abierto hacia abajo para que cubra también las filas nuevas. */
+async function conFiltros(token: string, id: string, requests: unknown[]) {
+  const hojas = hojasDe(requests)
+  const meta = await google(token, `${id}?fields=${encodeURIComponent('sheets(properties(sheetId,title),basicFilter)')}`)
+  const conFiltro = ((meta.sheets ?? []) as { properties: { sheetId: number; title: string }; basicFilter?: Filtro }[])
+    .filter((h) => h.basicFilter && hojas.has(h.properties.sheetId) && ocultaFilas(h.basicFilter))
+  if (!conFiltro.length) return { requests, filtros: [] as string[] }
+  const quitar = conFiltro.map((h) => ({ clearBasicFilter: { sheetId: h.properties.sheetId } }))
+  const poner = conFiltro.map((h) => {
+    const { endRowIndex: _fin, ...rango } = h.basicFilter!.range
+    const criterios = h.basicFilter!.filterSpecs ? { filterSpecs: h.basicFilter!.filterSpecs }
+      : h.basicFilter!.criteria ? { criteria: h.basicFilter!.criteria } : {}
+    return { setBasicFilter: { filter: { range: rango, ...criterios } } }
+  })
+  return { requests: [...quitar, ...requests, ...poner], filtros: conFiltro.map((h) => h.properties.title) }
+}
+
 Deno.serve(async (req) => {
   const sync = req.headers.get('x-sync-token') ?? ''
   if (!sync || (await rpc('xero_sync_autorizado', { p_token: sync })) !== true) return responder({ error: 'No autorizado' }, 401)
@@ -58,7 +91,12 @@ Deno.serve(async (req) => {
       if (!plan.asignaciones.length && !plan.sin_cambio.length) { hechos.push({ avisos: plan.avisos }); break }  // solo avisos: quedan para revisar
       token ||= await tokenGoogle()
       try {
-        if (plan.requests.length) await google(token, `${plan.spreadsheet_id}:batchUpdate`, 'POST', { requests: plan.requests })
+        if (plan.requests.length) {
+          const lote = await conFiltros(token, plan.spreadsheet_id, plan.requests)
+          await google(token, `${plan.spreadsheet_id}:batchUpdate`, 'POST', { requests: lote.requests })
+          // queda en la bitácora (Integraciones → Sheet espejo) para que se sepa que la pestaña tenía un filtro
+          for (const t of lote.filtros) plan.avisos.push(`"${t}" tenía un filtro: se quitó para escribir y se volvió a poner igual`)
+        }
       } catch (e) {
         await rpc('sheet_registrar_error', { p_detalle: { error: (e as Error).message, registros: plan.asignaciones.length } })
         throw e
