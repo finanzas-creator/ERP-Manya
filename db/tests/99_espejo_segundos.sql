@@ -118,5 +118,21 @@ begin
   perform set_config('manya.escritor_sheet', '', true);
   assert (select codigo_legacy from venta where id = v2) = 'Marca - Servicio - 01/01/26'
      and (select count(*) from venta where codigo_legacy = 'Marca - Servicio - 01/01/26') = 1, 'R-72 el ID de lo anulado pasa al nuevo';
+  -- un cobro anulado junto con su factura: su fila se reconoce por el ID con el que se escribió (con el N° de factura)
+  delete from sheet_pendiente; delete from fila_sheet;
+  insert into pago (cuota_id, fecha, cuenta_id, monto, tc)
+  select q.id, '2026-12-10', (select id from cuenta_bancaria where recibe_cobros and not es_detraccion limit 1), 1, 1
+  from cuota q join venta x on x.id = q.venta_id
+  where q.anulado_en is null and x.anulado_en is null limit 1
+  returning id into v;
+  assert v is not null, 'fixture: hace falta una cuota vigente';
+  delete from sheet_pendiente;
+  update cuota set codigo_legacy = 'Marca - Servicio - 01/01/26 : E001-9' where id = (select cuota_id from pago where id = v);
+  insert into fila_sheet (tabla, registro_id, hoja, fila, creada_por_sistema) values ('pago', v, 'Pagos de facturas', 3, true);
+  update pago set anulado_en = now(), anulado_motivo = 'prueba 068' where id = v;
+  plan := sheet_planear(100);
+  select x into a from jsonb_array_elements(plan -> 'asignaciones') x where x ->> 'tabla' = 'pago' and x ->> 'id' = v::text;
+  assert (a ->> 'anulado')::boolean and a ->> 'antes' = 'Marca - Servicio - 01/01/26 : E001-9',
+    format('R-72 el cobro anulado se reconoce por el ID con el que se escribió: %s', a);
   delete from sheet_pendiente; delete from fila_sheet; delete from sheet_destino;
 end $$;
