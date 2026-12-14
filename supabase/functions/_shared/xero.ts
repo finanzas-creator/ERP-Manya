@@ -145,3 +145,39 @@ export async function actualizarBancos(a: { token: string; tenant: string }) {
   await rpc('xero_bancos_guardar', { p_bancos: bancos, p_al: hoy })
   return { cuentas: bancos.length, al: hoy }
 }
+
+export type PagoX = { pago: number; eliminar: boolean; xero_id: string | null; documento: number | null; documento_xero: string | null
+  documento_estado: string | null; motivo: string | null; payment: Record<string, unknown> }
+
+/** R-78: envía a Xero los cobros y pagos en cola (y elimina los anulados). Lo usan xero-sync y el botón de Integraciones. */
+export async function procesarPagos(a: { token: string; tenant: string }) {
+  const hechos = []
+  for (const p of ((await rpc('xero_pagos_pendientes', { p_limite: 20 })) ?? []) as PagoX[]) {
+    const guardar = (estado: string, xeroId: string | null, error: string | null) =>
+      rpc('xero_pago_resultado', { p_pago: p.pago, p_estado: estado, p_xero_id: xeroId, p_error: error })
+    try {
+      if (p.eliminar) {               // anulado en el sistema: se elimina en Xero
+        if (p.xero_id) await xero(`Payments/${p.xero_id}`, a, 'POST', { Status: 'DELETED' })
+        await guardar('eliminado', null, null); hechos.push({ pago: p.pago, eliminado: true }); continue
+      }
+      if (p.motivo) { await guardar('pendiente', null, p.motivo); continue }
+      if (p.documento_estado !== 'AUTHORISED' && p.documento_estado !== 'PAID') {
+        // el documento estaba en borrador: se consulta si ya lo aprobaron en Xero
+        const inv = ((await xero(`Invoices/${p.documento_xero}`, a)).Invoices as Record<string, string>[])?.[0]
+        if (inv?.Status) await rpc('xero_documento_estado', { p_documento: p.documento, p_estado: inv.Status })
+        if (inv?.Status !== 'AUTHORISED') { await guardar('pendiente', null, `su documento está en ${inv?.Status === 'DRAFT' ? 'borrador' : inv?.Status ?? '—'} en Xero: se envía al aprobarse`); continue }
+      }
+      // nada se envía dos veces: se busca antes por su referencia
+      const ref = String(p.payment.Reference).replace(/"/g, '\\"')
+      const previo = ((await xero(`Payments?where=${encodeURIComponent(`Reference=="${ref}" AND Status=="AUTHORISED"`)}`, a))
+        .Payments as Record<string, string>[] ?? [])[0]
+      const pago = previo ?? ((await xero('Payments', a, 'PUT', { Payments: [p.payment] })).Payments as Record<string, string>[])[0]
+      await guardar('enviado', pago.PaymentID, null)
+      hechos.push({ pago: p.pago, xero: pago.PaymentID })
+    } catch (e) {
+      await guardar('error', null, (e as Error).message || textoDe(e))
+      hechos.push({ pago: p.pago, error: (e as Error).message })
+    }
+  }
+  return hechos
+}
