@@ -1,0 +1,114 @@
+-- 069 · La carga desde el sheet conserva las cuentas que solo viven en el ERP (Caja chica) y su marca de "recibe
+-- cobros", y lo que apunta a ellas (bancos de Xero, pagos a proveedores) sigue a su cuenta por nombre. El ensayo de
+-- la última carga en la copia (15/12) mostró que Caja chica se perdía. R-71, R-31. Misma función que en 038 con eso.
+create or replace function aplicar_carga(p_revision text, p_forzar boolean default false) returns jsonb
+language plpgsql as $$
+declare
+  t text; n_nuevo bigint; n_hoy bigint; filas jsonb := '{}'; sin_cuadrar int; gc record;
+  todas text[] := tablas_carga() || array['razon_social', 'gestion_cobranza', 'nota_credito'];
+begin
+  if to_regnamespace('carga') is null then raise exception 'R-71: no hay carga preparada'; end if;
+  -- 1) una carga que trae bastante menos que lo que hay se rechaza (sheet incompleto o mal leído)
+  foreach t in array array['cliente', 'venta', 'comprobante', 'cuota', 'pago'] loop
+    execute format('select count(*) from carga.%I', t) into n_nuevo;
+    execute format('select count(*) from public.%I', t) into n_hoy;
+    filas := filas || jsonb_build_object(t, n_nuevo);
+    if not p_forzar and n_nuevo < n_hoy * (1 - (cfg()).carga_caida_max_pct) then
+      raise exception 'R-71: la carga trae % filas de % y hoy hay %; no se aplica', n_nuevo, t, n_hoy;
+    end if;
+  end loop;
+
+  -- 2) lo que solo vive en el ERP
+  drop table if exists g_empresa, g_cuenta, g_razon, g_marca, g_comprobante, g_gestion, g_nota, g_tc;
+  create temp table g_empresa on commit drop as select * from public.empresa;
+  create temp table g_cuenta on commit drop as select * from public.cuenta_bancaria;
+  create temp table g_razon on commit drop as select * from public.razon_social;
+  create temp table g_marca on commit drop as select * from public.marca;
+  create temp table g_comprobante on commit drop as
+    select id, autodetraccion_fecha, autodetraccion_operacion, autodetraccion_constancia, archivo_pdf, archivo_xml, razon_social_id
+    from public.comprobante
+    where num_nonnulls(autodetraccion_fecha, autodetraccion_operacion, autodetraccion_constancia, archivo_pdf, archivo_xml, razon_social_id) > 0;
+  create temp table g_gestion on commit drop as select * from public.gestion_cobranza;
+  create temp table g_nota on commit drop as select * from public.nota_credito;
+  create temp table g_tc on commit drop as select * from public.tipo_cambio_mensual;
+
+  -- 3) reemplazo (la bitácora no registra la recarga; el cierre mensual sigue protegiendo, R-70)
+  foreach t in array todas loop
+    if exists (select 1 from pg_trigger where tgname = t || '_auditoria') then
+      execute format('alter table public.%I disable trigger %I', t, t || '_auditoria');
+    end if;
+  end loop;
+  execute 'truncate ' || (select string_agg(format('public.%I', x), ', ') from unnest(todas) x) || ' restart identity';
+  foreach t in array tablas_carga() loop
+    execute format('insert into public.%I overriding system value select * from carga.%I', t, t);
+  end loop;
+
+  -- 4) se devuelve lo del ERP
+  alter table public.comprobante disable trigger comprobante_r24;   -- R-24: se repone, no se asigna de nuevo
+  update public.empresa e set nombre_comercial = g.nombre_comercial, direccion_fiscal = g.direccion_fiscal,
+         ubigeo = g.ubigeo, correo = g.correo, telefono = g.telefono, cuenta_detracciones = g.cuenta_detracciones
+  from g_empresa g where g.id = e.id;
+  update public.cuenta_bancaria c set numero = g.numero, cci = g.cci, activo = g.activo, recibe_cobros = g.recibe_cobros
+  from g_cuenta g where g.nombre = c.nombre;
+  -- R-71: las cuentas que solo viven en el ERP (p. ej. Caja chica, R-31) vuelven con su mismo número interno;
+  -- si ese número ya lo tomó otra cuenta, toman uno nuevo
+  for gc in select g.* from g_cuenta g where not exists (select 1 from public.cuenta_bancaria c where c.nombre = g.nombre) order by g.id loop
+    insert into public.cuenta_bancaria overriding system value
+    select (jsonb_populate_record(null::public.cuenta_bancaria, to_jsonb(gc) || jsonb_build_object('id',
+      case when exists (select 1 from public.cuenta_bancaria where id = gc.id)
+           then (select max(id) + 1 from public.cuenta_bancaria) else gc.id end))).*;
+  end loop;
+  -- lo que solo vive en el ERP y apunta a una cuenta (bancos de Xero, pagos a proveedores) sigue a su cuenta por nombre
+  update public.xero_banco x set cuenta_id = c.id
+  from g_cuenta g join public.cuenta_bancaria c on c.nombre = g.nombre where x.cuenta_id = g.id and c.id <> g.id;
+  update public.pago_recibido p set cuenta_id = c.id
+  from g_cuenta g join public.cuenta_bancaria c on c.nombre = g.nombre where p.cuenta_id = g.id and c.id <> g.id;
+  insert into public.razon_social select g.* from g_razon g          -- R-24
+  where exists (select 1 from public.cliente c where c.id = g.cliente_id);
+  insert into public.marca
+  select g.* from g_marca g
+  where exists (select 1 from public.cliente c where c.id = g.cliente_id)
+    and not exists (select 1 from public.marca m where m.id = g.id
+                    or (m.cliente_id = g.cliente_id and lower(m.nombre) = lower(g.nombre)));
+  update public.comprobante c set autodetraccion_fecha = g.autodetraccion_fecha,
+         autodetraccion_operacion = g.autodetraccion_operacion, autodetraccion_constancia = g.autodetraccion_constancia,
+         archivo_pdf = g.archivo_pdf, archivo_xml = g.archivo_xml,
+         razon_social_id = case when r24_razon_del_cliente(c.id, g.razon_social_id) then g.razon_social_id end
+  from g_comprobante g where g.id = c.id;
+  alter table public.comprobante enable trigger comprobante_r24;
+  insert into public.gestion_cobranza select * from g_gestion g
+  where exists (select 1 from public.cliente c where c.id = g.cliente_id);
+  insert into public.nota_credito select * from g_nota g
+  where exists (select 1 from public.comprobante c where c.id = g.comprobante_id);
+  -- D-14: el TC de los meses que el sheet no trae es el de SUNAT (o el corregido a mano): se conserva
+  -- el que había si tenía fuente, y si no, el último TC venta SUNAT publicado en ese mes.
+  insert into public.tipo_cambio_mensual select * from g_tc g
+  where g.fuente is not null and not exists (select 1 from public.tipo_cambio_mensual x where x.periodo = g.periodo);
+  insert into public.tipo_cambio_mensual (periodo, tc, fuente)
+  select distinct on (date_trunc('month', s.fecha)) date_trunc('month', s.fecha)::date, s.venta, 'sunat'
+  from tipo_cambio_sunat s
+  where not exists (select 1 from public.tipo_cambio_mensual x where x.periodo = date_trunc('month', s.fecha)::date)
+  order by date_trunc('month', s.fecha), s.fecha desc;
+
+  -- 5) secuencias y bitácora otra vez activas
+  for t in select c.table_name from information_schema.columns c
+           where c.table_schema = 'public' and c.is_identity = 'YES' and c.column_name = 'id'
+             and c.table_name = any(tablas_carga()) loop
+    execute format('select setval(pg_get_serial_sequence(%L, ''id''), coalesce((select max(id) from public.%I), 0) + 1, false)',
+                   'public.' || t, t);
+  end loop;
+  perform setval('venta_codigo_seq', greatest((select count(*) from public.venta), 1));
+  foreach t in array todas loop
+    if exists (select 1 from pg_trigger where tgname = t || '_auditoria') then
+      execute format('alter table public.%I enable trigger %I', t, t || '_auditoria');
+    end if;
+  end loop;
+  drop schema carga cascade;
+
+  select count(*) filter (where not cuadra) into sin_cuadrar from v_validacion_mes;
+  filas := filas || jsonb_build_object('meses_sin_cuadrar', sin_cuadrar,
+    'gestiones', (select count(*) from public.gestion_cobranza), 'notas_credito', (select count(*) from public.nota_credito));
+  insert into carga_sheet (revision, resultado, filas, detalle)
+  values (p_revision, 'ok', filas, case when sin_cuadrar > 0 then sin_cuadrar || ' meses no cuadran con el sheet (ver Validación)' end);
+  return filas;
+end $$;

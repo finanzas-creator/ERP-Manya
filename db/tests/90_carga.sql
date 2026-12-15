@@ -11,6 +11,17 @@ begin
   -- lo que se registra solo en el ERP
   update empresa set direccion_fiscal = 'Av. Uno 123' where id = 1;
   update cuenta_bancaria set numero = '193-1', cci = '002193' where nombre = 'BCP USD';
+  -- una cuenta que solo vive en el ERP (no está en el sheet), con su banco de Xero y un pago a proveedor
+  insert into cuenta_bancaria (nombre, empresa_id, moneda, recibe_cobros) values ('Caja chica prueba', null, 'PEN', false);
+  insert into xero_banco (account_id, nombre, moneda, cuenta_id)
+  values ('acc-caja', 'Caja Chica', 'PEN', (select id from cuenta_bancaria where nombre = 'Caja chica prueba'));
+  update cuenta_bancaria set recibe_cobros = false where nombre = 'BCP USD';
+  -- el sheet trae sus cuentas en otro orden: el número interno de cada una cambia
+  create temp table _c on commit drop as select * from carga.cuenta_bancaria;
+  delete from carga.cuenta_bancaria;
+  insert into carga.cuenta_bancaria overriding system value
+  select (jsonb_populate_record(null::carga.cuenta_bancaria, to_jsonb(c) || jsonb_build_object('id', c.id + 100))).* from _c c;
+  update carga.pago set cuenta_id = cuenta_id + 100;
   insert into razon_social (id, cliente_id, numero, nombre, correo_facturacion) values
     ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', '20123456789', 'Cliente Uno SAC', 'pagos@uno.pe');
   update comprobante set razon_social_id = '00000000-0000-0000-0000-0000000000d1' where id = '00000000-0000-0000-0000-0000000000f1';
@@ -32,6 +43,12 @@ begin
   assert (r ->> 'venta')::int = 4, format('R-71 resumen: %s', r);
   assert (select direccion_fiscal from empresa where id = 1) = 'Av. Uno 123', 'R-71 datos fiscales de la empresa';
   assert (select cci from cuenta_bancaria where nombre = 'BCP USD') = '002193', 'R-71 N° de cuenta y CCI';
+  assert (select count(*) from cuenta_bancaria where nombre = 'Caja chica prueba' and not recibe_cobros) = 1, 'R-71 la cuenta que solo vive en el ERP se conserva';
+  assert not (select recibe_cobros from cuenta_bancaria where nombre = 'BCP USD'), 'R-71 "recibe cobros" se conserva';
+  assert (select c.nombre from xero_banco x join cuenta_bancaria c on c.id = x.cuenta_id where x.account_id = 'acc-caja') = 'Caja chica prueba',
+    'R-71 el banco de Xero sigue a su cuenta';
+  assert not exists (select 1 from xero_banco x left join cuenta_bancaria c on c.id = x.cuenta_id where x.cuenta_id is not null and c.id is null),
+    'R-71 ningún banco de Xero queda apuntando a una cuenta que no existe';
   assert (select ruc from v_cliente where id = '00000000-0000-0000-0000-0000000000c1') = '20123456789', 'R-71 razones sociales del cliente';
   assert (select cliente_ruc from v_facturacion where id = '00000000-0000-0000-0000-0000000000f1') = '20123456789', 'R-71 razón social del comprobante';
   assert (select count(*) from gestion_cobranza) = 1, 'R-71 gestiones de cobranza';
