@@ -1,5 +1,14 @@
 # Corte: lo que hay que llevar al sistema original
 
+> **Hecho el 15/12/2026 por otro camino (D-41):** la copia pasó a ser el sistema oficial. Las migraciones 040–069 ya
+> estaban en ella, así que el §1 no se aplica al proyecto anterior. Pasos hechos: copia en modo carga → última carga del
+> sheet original (`SUPABASE_REF=qkpfsvoeullwxiaxickt etl/sincronizar.py cargar --forzar`) → verificación (bancos, Caja
+> chica, pagos a proveedores, usuarios, totales iguales al original) → `corte_sheet.py destinos/enlazar/revisar` contra
+> el sheet original → fila modelo con fórmulas → `comparar` ok → sistema como fuente, escritura en segundos, Xero sin
+> modo prueba, autodetracción desde el 15/12 → prueba de escritura real (verificación ok) → tarea de carga apagada →
+> app oficial apuntando al sistema → sheet copia a la papelera. **Pendiente:** usuaria de tesorería, proteger las
+> pestañas espejo, plan de pagos de las ventas sin plan.
+
 Lista viva de todo lo que **ya funciona en la copia** (`qkpfsvoeullwxiaxickt`) y falta en el original
 (`eiygcmpsbopcgfgnxwhr`). Está en el **orden en que se aplica** el día del corte (D-32). Se marca ✅ cuando queda
 aplicado en el original. Ninguna migración se aplica al original antes del corte: hasta entonces el original se

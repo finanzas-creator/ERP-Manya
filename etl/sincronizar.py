@@ -167,7 +167,7 @@ def cmd_armar(carpeta):
     print("armado:", json.dumps(tamanos, ensure_ascii=False))
 
 
-def cmd_cargar(revision):
+def cmd_cargar(revision, forzar=False):
     lotes = sorted(glob.glob(os.path.join(DIR_SALIDA, "lotes", "*.sql")))
     if not lotes:
         sys.exit("no hay lotes: corre primero 'armar'")
@@ -177,7 +177,8 @@ def cmd_cargar(revision):
         q("select preparar_carga()")
         for f in lotes:
             q(open(f).read())
-        r = q(f"select aplicar_carga('{rev}') as r")[0]["r"]
+        # --forzar: solo en el corte (spec/06-corte.md), cuando se sabe por qué la base tiene más filas que el sheet
+        r = q(f"select aplicar_carga('{rev}', {'true' if forzar else 'false'}) as r")[0]["r"]
         tam = json.dumps(tamanos).replace("'", "")
         q(f"update carga_sheet set filas = filas || jsonb_build_object('sheet', '{tam}'::jsonb) "
           f"where id = (select max(id) from carga_sheet)")
@@ -239,7 +240,7 @@ if __name__ == "__main__":
     elif accion == "armar":
         cmd_armar(args[0])
     elif accion == "cargar":
-        cmd_cargar(args[args.index("--revision") + 1] if "--revision" in args else "")
+        cmd_cargar(args[args.index("--revision") + 1] if "--revision" in args else "", "--forzar" in args)
     elif accion == "comparar":
         cmd_comparar()
     elif accion == "ultima":

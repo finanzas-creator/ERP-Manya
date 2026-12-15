@@ -77,10 +77,13 @@ def cmd_destinos(ref, spreadsheet, propiedades):
     if faltan:
         sys.exit(f"El sheet no tiene las pestañas {faltan}")
     u = ultimas(filas())
-    sql = ["begin;", "delete from sheet_destino;"]
+    # se actualiza (no se borra): fila_sheet apunta a cada pestaña de sheet_destino
+    sql = ["begin;"]
     for h in HOJAS:
         sql.append(f"insert into sheet_destino (hoja, spreadsheet_id, sheet_id, ultima_fila, fila_modelo) values "
-                   f"({lit(h)}, {lit(spreadsheet)}, {ids[h]}, {u[h]}, {u[h]});")
+                   f"({lit(h)}, {lit(spreadsheet)}, {ids[h]}, {u[h]}, {u[h]}) on conflict (hoja) do update set "
+                   f"spreadsheet_id = excluded.spreadsheet_id, sheet_id = excluded.sheet_id, "
+                   f"ultima_fila = excluded.ultima_fila, fila_modelo = excluded.fila_modelo;")
     sql.append("commit;")
     supabase.consulta(ref, "\n".join(sql))
     print("sheet_destino:", {h: {"sheet_id": ids[h], "ultima_fila": u[h], "fila_modelo": u[h]} for h in HOJAS})
