@@ -30,6 +30,7 @@ begin
   assert (a ->> 'nueva')::boolean and (a ->> 'fila')::int = 3 and a -> 'esperado' ->> 'H' = 'detalle uno'
      and a -> 'esperado' ? 'C', format('R-72 una venta nueva va a la fila siguiente con todas sus columnas: %s', a);
   assert plan -> 'requests' -> 0 -> 'copyPaste' ->> 'pasteType' = 'PASTE_FORMAT', 'R-72 la fila nueva toma el formato de la fila modelo';
+  assert plan -> 'requests' -> 1 -> 'copyPaste' ->> 'pasteType' = 'PASTE_DATA_VALIDATION', 'R-72 y su validación (casillas, listas)';
   assert exists (select 1 from jsonb_array_elements(plan -> 'requests') x where x -> 'copyPaste' ->> 'pasteType' = 'PASTE_FORMULA'),
     'R-72 la fila nueva copia las fórmulas por fila';
   assert plan -> 'rangos' = '["''Contratos''!A3:AC3"]', format('R-72 rango a releer: %s', plan -> 'rangos');
