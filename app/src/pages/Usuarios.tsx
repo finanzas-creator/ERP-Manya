@@ -15,6 +15,7 @@ const QUE_HACE: Record<keyof typeof ROLES, string> = {
   admin: 'Todo el ERP, Configuración y Usuarios',
   tesoreria: 'Operación, análisis, costos y revisión de datos',
   ceo: 'Solo lectura: Resumen y Estado de resultados',
+  lector: 'Solo lectura de todo: operación, análisis y costos (no registra ni edita)',
 }
 
 const cuando = (iso: string | null) => iso

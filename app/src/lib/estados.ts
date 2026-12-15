@@ -53,4 +53,5 @@ export const ROLES = {
   admin: 'Administrador',
   tesoreria: 'Tesorería',
   ceo: 'CEO',
+  lector: 'Lector',
 } as const

@@ -238,7 +238,7 @@ export type Database = {
       momento_cuota: 'inicio' | 'fin'
       moneda: 'USD' | 'PEN'
       naturaleza: 'propio' | 'terceros'
-      rol: 'admin' | 'tesoreria' | 'ceo'
+      rol: 'admin' | 'tesoreria' | 'ceo' | 'lector'
       tipo_comprobante: 'factura' | 'boleta' | 'recibo_honorarios' | 'comanda'
       tipo_costo_directo: 'proveedor' | 'consumo_pauta'
       tipo_documento: 'RUC' | 'DNI' | 'CE' | 'PASAPORTE' | 'SIN_DOCUMENTO'
@@ -257,7 +257,7 @@ export const ENUMS = {
   momento_cuota: ['inicio', 'fin'],
   moneda: ['USD', 'PEN'],
   naturaleza: ['propio', 'terceros'],
-  rol: ['admin', 'tesoreria', 'ceo'],
+  rol: ['admin', 'tesoreria', 'ceo', 'lector'],
   tipo_comprobante: ['factura', 'boleta', 'recibo_honorarios', 'comanda'],
   tipo_costo_directo: ['proveedor', 'consumo_pauta'],
   tipo_documento: ['RUC', 'DNI', 'CE', 'PASAPORTE', 'SIN_DOCUMENTO'],

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ok, supabase } from '../lib/supabase'
 import { dinero, fecha, mesActual, mesLargo, pct, soles, sumarMeses, usd, usdFijo, usdOtra } from '../lib/formato'
-import { puedeOperar, useRol } from '../lib/sesion'
+import { puedeVer, useRol } from '../lib/sesion'
 import { Barras, Card, Estado, Kpi, Nota, Panel, Renglon, Select, Tabla, Titulo } from '../components/ui'
 import type { Fila } from '../lib/db'
 import UltimaCarga from '../components/UltimaCarga'
@@ -25,7 +25,7 @@ function useKpi<T extends 'v_kpi_ventas_categoria_mes' | 'v_kpi_ingresos_mes' | 
 
 export default function Resumen() {
   const navigate = useNavigate()
-  const opera = puedeOperar(useRol())
+  const opera = puedeVer(useRol())
   const hoy = useQuery({ queryKey: ['kpi_hoy'], queryFn: async () => ok(await supabase.from('v_kpi_hoy').select('*').single()) })
   const meses = useQuery({
     queryKey: ['kpi_mes'],

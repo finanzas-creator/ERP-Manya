@@ -17,6 +17,7 @@ const ESTADOS = ['por_aprobar', 'por_pagar', 'pago_parcial', 'vencido', 'pagado'
 /** R-77: comprobantes que nos emiten (proveedores, herramientas, honorarios): registro con su archivo, aprobación del
  *  financista, pago con su constancia y bill en Xero. */
 export default function PorPagar() {
+  const rol = useRol()
   const { data: empresas } = useEmpresas()
   const [empresa, setEmpresa] = useState('')
   const [estado, setEstado] = useState('')
@@ -34,7 +35,7 @@ export default function PorPagar() {
 
   return (
     <>
-      <Titulo accion={<Boton variante="primario" onClick={() => setNuevo(true)}>Registrar comprobante</Boton>}>Por pagar</Titulo>
+      <Titulo accion={rol !== 'lector' && <Boton variante="primario" onClick={() => setNuevo(true)}>Registrar comprobante</Boton>}>Por pagar</Titulo>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Select value={empresa} onChange={(e) => setEmpresa(e.target.value)} aria-label="Empresa">
           <option value="">Las dos empresas</option>
@@ -218,7 +219,7 @@ function DetalleDocumento({ id, onCerrar }: { id: string; onCerrar: () => void }
     onSuccess: () => qc.invalidateQueries() })
   if (!d) return <Panel titulo="Cargando…" onCerrar={onCerrar}><div /></Panel>
   const m = d.moneda === 'USD' ? 'US$' : 'S/'
-  const vivo = d.estado !== 'anulado'
+  const vivo = d.estado !== 'anulado' && rol !== 'lector'   // R-80: el Lector no registra ni anula
   return (
     <Panel ancho subtitulo={`${TIPOS[d.tipo!]} · ${d.empresa}`} titulo={d.numero ?? ''} onCerrar={onCerrar}>
       <Estado valor={d.estado} />

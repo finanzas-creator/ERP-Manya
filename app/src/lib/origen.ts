@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ok, supabase } from './supabase'
+import { useRol } from './sesion'
 import type { Fila } from './db'
 
 type Origen = Fila<'v_origen_sheet'>
@@ -16,13 +17,14 @@ export function useOrigenSheet() {
     queryFn: async () => ok(await supabase.from('v_origen_sheet').select('*')) as unknown as Origen[],
   })
   const fila = (tabla: string) => data?.find((d) => d.tabla === tabla)
+  const lector = useRol() === 'lector'   // R-80: el Lector ve todo pero no registra ni edita
   return {
     /** el sheet es la fuente de los datos (hay algo que no se registra aquí) */
     desdeSheet: !data || data.length > 0,
     /** se pueden crear filas de la tabla en el ERP */
-    puedeAgregar: (tabla: string) => !!data && (!fila(tabla) || !!fila(tabla)!.alta_en_erp),
+    puedeAgregar: (tabla: string) => !lector && !!data && (!fila(tabla) || !!fila(tabla)!.alta_en_erp),
     /** se puede cambiar la tabla (o esa columna) en el ERP */
-    puedeEditar: (tabla: string, columna?: string) => !!data && (!fila(tabla)
+    puedeEditar: (tabla: string, columna?: string) => !lector && !!data && (!fila(tabla)
       || (!!columna && ((fila(tabla)!.columnas_erp ?? []) as string[]).includes(columna))),
   }
 }

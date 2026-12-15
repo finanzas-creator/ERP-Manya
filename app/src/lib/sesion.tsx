@@ -87,3 +87,5 @@ export function useRol() {
 }
 
 export const puedeOperar = (rol: string | null) => rol === 'admin' || rol === 'tesoreria'
+/** R-80: ve las pantallas de operación (el Lector las ve, pero no registra ni edita) */
+export const puedeVer = (rol: string | null) => puedeOperar(rol) || rol === 'lector'

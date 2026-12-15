@@ -2,7 +2,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { SelectorMoneda } from './lib/moneda'
 import { SelectorTema } from './lib/tema'
 import { Suspense, lazy, useState } from 'react'
-import { puedeOperar, useSesion } from './lib/sesion'
+import { puedeVer, useSesion } from './lib/sesion'
 import { DEV_AUTH } from './lib/supabase'
 import { ROLES } from './lib/estados'
 import { Boton } from './components/ui'
@@ -66,7 +66,7 @@ export default function App() {
   if (sinAcceso) return <SinAcceso onSalir={salir} />
   if (usuario === null) return <Login />
   if (debeCrearClave) return <CrearClave />
-  const opera = puedeOperar(usuario.rol)
+  const opera = puedeVer(usuario.rol)   // R-80: el Lector ve lo mismo; los botones de registro se ocultan
   const admin = usuario.rol === 'admin'
   const permitido = (a: Acceso) => a === 'todos' || (a === 'opera' && opera) || (a === 'admin' && admin)
 

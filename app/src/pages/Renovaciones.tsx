@@ -6,6 +6,7 @@ import { dinero, fecha, usd } from '../lib/formato'
 import { Boton, Card, Estado, Kpi, MensajeError, Pestanas, Tabla, Titulo } from '../components/ui'
 import type { Fila } from '../lib/db'
 import { useOrigenSheet } from '../lib/origen'
+import { useRol } from '../lib/sesion'
 import { EnSheet } from '../components/EnSheet'
 
 type Ren = Fila<'v_renovacion'>
@@ -19,6 +20,7 @@ function dias(d: number | null | undefined) {
 }
 
 export default function Renovaciones() {
+  const lector = useRol() === 'lector'   // R-80: el Lector no finaliza servicios
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [vista, setVista] = useState<Vista>('por_vencer')
@@ -99,7 +101,7 @@ export default function Renovaciones() {
             <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
               <Boton disabled={!r.vence || renovar.isPending} onClick={() => renovar.mutate(r.ultima_venta_id!)}
                 title={(r.deuda_vencida_usd ?? 0) > 0.5 ? 'Ojo: el cliente tiene deuda vencida' : undefined}>Renovar</Boton>
-              <Boton variante="fantasma" onClick={() => setConfirmar(r)}>No renueva</Boton>
+              {!lector && <Boton variante="fantasma" onClick={() => setConfirmar(r)}>No renueva</Boton>}
             </div>) },
         ]} />
       </Card>

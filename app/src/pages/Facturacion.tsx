@@ -14,6 +14,7 @@ import type { Fila } from '../lib/db'
 import { useOrigenSheet } from '../lib/origen'
 import { EnSheet } from '../components/EnSheet'
 import { MontoDoble, PorMoneda } from '../lib/moneda'
+import { useRol } from '../lib/sesion'
 import { EmitirComprobante } from '../components/EmitirComprobante'
 
 type Comprobante = Fila<'v_facturacion'>
@@ -103,6 +104,7 @@ export default function Facturacion() {
  *  aparece en "Por facturar", no se puede facturar desde el sistema ni entra en la liquidez: se genera desde la venta. */
 const ESTADO_PLAN: Record<string, string> = { sin_plan: 'Sin plan de pagos', falta_planificar: 'Le falta planificar', sobre_planificado: 'Planificado de más' }
 function PlanPorRevisar() {
+  const lector = useRol() === 'lector'   // R-80
   const { data } = useQuery({
     queryKey: ['plan-por-revisar'],
     queryFn: async () => ok(await supabase.from('v_venta').select('id, codigo, cliente, servicio, fecha_contrato, moneda, total, monto_neto, planificado, falta_planificar, estado_plan')
@@ -121,7 +123,7 @@ function PlanPorRevisar() {
         { titulo: 'Qué falta', celda: (v) => <span className={v.estado_plan === 'sin_plan' ? 'text-critical' : 'text-warning'}>{ESTADO_PLAN[v.estado_plan!]}</span> },
         { titulo: 'Neto del contrato', derecha: true, celda: (v) => <MontoDoble v={v.monto_neto} moneda={v.moneda} /> },
         { titulo: 'Por planificar', derecha: true, celda: (v) => <MontoDoble v={v.falta_planificar} moneda={v.moneda} /> },
-        { titulo: '', celda: (v) => <Link to={`/ventas/${v.id}`}><Boton>{v.estado_plan === 'sin_plan' ? 'Generar plan' : 'Revisar plan'}</Boton></Link> },
+        { titulo: '', celda: (v) => <Link to={`/ventas/${v.id}`}><Boton>{lector ? 'Ver venta' : v.estado_plan === 'sin_plan' ? 'Generar plan' : 'Revisar plan'}</Boton></Link> },
       ]} />
     </Card>
   )
@@ -130,6 +132,7 @@ function PlanPorRevisar() {
 /** R-75: cuotas por facturar cuya fecha prevista ya llegó o llega hasta la fecha que elige quien mira (por defecto,
  *  los próximos 30 días; o todas): la administradora las ve aquí y las emite sin buscarlas. */
 function PorFacturar() {
+  const lector = useRol() === 'lector'   // R-80
   const [emitir, setEmitir] = useState<{ cliente: string; cuota: string } | null>(null)
   const [hasta, setHasta] = useState<string | null>(() => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10))
   const { data } = useQuery({
@@ -162,7 +165,7 @@ function PorFacturar() {
             <div className={`text-xs ${d < 0 ? 'text-critical' : 'text-t3'}`}>{d < 0 ? `atrasada ${-d} días` : d === 0 ? 'hoy' : `en ${d} días`}</div></>
         } },
         { titulo: 'Total', derecha: true, celda: (q) => <MontoDoble v={q.total} moneda={q.moneda} /> },
-        { titulo: '', celda: (q) => <Boton onClick={() => setEmitir({ cliente: q.cliente_id!, cuota: q.id! })}>Emitir</Boton> },
+        { titulo: '', celda: (q) => !lector && <Boton onClick={() => setEmitir({ cliente: q.cliente_id!, cuota: q.id! })}>Emitir</Boton> },
       ]} />}
       {emitir && <EmitirComprobante clienteId={emitir.cliente} preseleccion={[emitir.cuota]} onCerrar={() => setEmitir(null)} />}
     </Card>
