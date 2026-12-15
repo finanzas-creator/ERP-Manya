@@ -73,6 +73,7 @@ export default function Facturacion() {
         <Input placeholder="Buscar serie, cliente o RUC…" value={texto} onChange={(e) => setTexto(e.target.value)} className="min-w-0 flex-1 sm:max-w-xs" />
       </div>
 
+      <PlanPorRevisar />
       <PorFacturar />
 
       <Card titulo={<>{filas?.length ?? 0} comprobantes{busqueda && <span className="font-normal text-t3"> · «{busqueda}» en {todos ? 'los pendientes' : 'toda la historia'}</span>}</>}>
@@ -95,6 +96,34 @@ export default function Facturacion() {
       </Card>
       {abierto && <DetalleComprobante id={abierto} onCerrar={() => setAbierto(null)} />}
     </>
+  )
+}
+
+/** R-75: contratos cuyo plan de pagos no cuadra con el contrato (sin plan, le falta o se pasa). Sin plan una venta no
+ *  aparece en "Por facturar", no se puede facturar desde el sistema ni entra en la liquidez: se genera desde la venta. */
+const ESTADO_PLAN: Record<string, string> = { sin_plan: 'Sin plan de pagos', falta_planificar: 'Le falta planificar', sobre_planificado: 'Planificado de más' }
+function PlanPorRevisar() {
+  const { data } = useQuery({
+    queryKey: ['plan-por-revisar'],
+    queryFn: async () => ok(await supabase.from('v_venta').select('id, codigo, cliente, servicio, fecha_contrato, moneda, total, monto_neto, planificado, falta_planificar, estado_plan')
+      .in('estado_plan', Object.keys(ESTADO_PLAN)).order('fecha_contrato', { ascending: false }).limit(500)),
+  })
+  if (!data?.length) return null
+  const hoy = hoyISO()
+  const dias = (f: string) => Math.round((new Date(hoy).getTime() - new Date(f).getTime()) / 86400000)
+  return (
+    <Card className="mb-4" titulo={<span className="text-critical">Contratos con el plan de pagos por revisar: {data.length}</span>}>
+      <Tabla filas={data} clave={(v) => v.id!} compacta columnas={[
+        { titulo: 'Cliente', celda: (v) => <Link className="hover:underline" to={`/ventas/${v.id}`}>{v.cliente}</Link> },
+        { titulo: 'Servicio', celda: (v) => <>{v.servicio} <span className="text-t3">· {v.codigo}</span></> },
+        { titulo: 'Contrato', celda: (v) => { const d = dias(v.fecha_contrato!); return <><div className="whitespace-nowrap">{fecha(v.fecha_contrato)}</div>
+          <div className="text-xs text-t3">{d > 0 ? `hace ${d} días` : d === 0 ? 'hoy' : `en ${-d} días`}</div></> } },
+        { titulo: 'Qué falta', celda: (v) => <span className={v.estado_plan === 'sin_plan' ? 'text-critical' : 'text-warning'}>{ESTADO_PLAN[v.estado_plan!]}</span> },
+        { titulo: 'Neto del contrato', derecha: true, celda: (v) => <MontoDoble v={v.monto_neto} moneda={v.moneda} /> },
+        { titulo: 'Por planificar', derecha: true, celda: (v) => <MontoDoble v={v.falta_planificar} moneda={v.moneda} /> },
+        { titulo: '', celda: (v) => <Link to={`/ventas/${v.id}`}><Boton>{v.estado_plan === 'sin_plan' ? 'Generar plan' : 'Revisar plan'}</Boton></Link> },
+      ]} />
+    </Card>
   )
 }
 
