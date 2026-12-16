@@ -20,6 +20,8 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const [elegidas, setElegidas] = useState<string[]>(preseleccion)
   const [detraccion, setDetraccion] = useState<number | null>(null)
   const [pdf, setPdf] = useState<File | null>(null)
+  // R-85: monto a facturar por cuota (sin IGV); vacío = toda la cuota
+  const [montos, setMontos] = useState<Record<string, string>>({})
   const [xml, setXml] = useState<File | null>(null)
 
   const cuotas = useQuery({
@@ -52,14 +54,30 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const deVentas = [...new Set((empresasVenta.data ?? []).map((v) => v.empresa_id).filter((e): e is number => e != null))]
   useEffect(() => { if (deVentas.length === 1 && empresa !== deVentas[0]) setEmpresa(deVentas[0]) }, [deVentas.join()]) // eslint-disable-line react-hooks/exhaustive-deps
   const moneda = sel[0]?.moneda ?? 'USD'
-  const total = sel.reduce((s, c) => s + (c.total ?? 0), 0)
+  // R-85: lo que se factura de cada cuota (sin IGV) y su total con IGV, en proporción
+  const aFacturar = (c: { id: string | null; monto_neto: number | null }) => {
+    const m = montos[c.id!]
+    return m === undefined || m === '' ? (c.monto_neto ?? 0) : Number(m)
+  }
+  const totalDe = (c: { id: string | null; monto_neto: number | null; total: number | null }) =>
+    c.monto_neto ? (c.total ?? 0) * aFacturar(c) / c.monto_neto : 0
+  const total = sel.reduce((s, c) => s + totalDe(c), 0)
 
   const emitir = useMutation({
     mutationFn: async () => {
       if (!empresa) throw new Error('Elige la empresa emisora')
-      const id = ok(await supabase.rpc('emitir_comprobante', {
-        p_empresa: empresa, p_tipo: tipo, p_serie_numero: serie, p_fecha_emision: emision,
-        p_cuotas: elegidas, p_fecha_limite: limite || null, p_pct_detraccion: detraccion })) as string
+      for (const c of sel) {
+        const m = aFacturar(c)
+        if (!(m > 0)) throw new Error(`Escribe un monto mayor que cero para "${c.concepto}"`)
+        if (m > (c.monto_neto ?? 0) + 0.005) throw new Error(`"${c.concepto}": no se puede facturar más que la cuota (R-85)`)
+      }
+      const id = ok(await supabase.rpc('emitir_comprobante_montos', {
+        p_empresa: Number(empresa), p_tipo: tipo as 'factura', p_serie_numero: serie, p_fecha_emision: emision,
+        p_cuotas: elegidas, p_fecha_limite: limite || undefined, p_pct_detraccion: detraccion ?? undefined,
+        // vacío o igual a la cuota = toda la cuota; menor = se divide y el saldo queda por facturar (R-85)
+        p_montos: elegidas.map((qid) => { const c = sel.find((x) => x.id === qid); const m = c ? aFacturar(c) : null
+          return c && m != null && Math.abs(m - (c.monto_neto ?? 0)) > 0.005 ? m : null }) as unknown as number[],
+      })) as string
       // R-74: con su PDF, el comprobante se adjunta solo a su factura en Xero
       if (pdf || xml) {
         try {
@@ -107,14 +125,29 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
       </div>
       <div className="mt-4 text-xs font-medium text-t2">Cuotas a incluir</div>
       <div className="mt-1 max-h-56 overflow-y-auto rounded-lg border border-line">
-        {cuotas.data?.map((c) => (
-          <label key={c.id} className="flex items-center gap-2 border-b border-line px-3 py-2 text-sm last:border-0">
-            <input type="checkbox" checked={elegidas.includes(c.id!)}
-              onChange={(e) => setElegidas(e.target.checked ? [...elegidas, c.id!] : elegidas.filter((x) => x !== c.id))} />
-            <span className="flex-1">{[c.marca, c.servicio, c.concepto].filter(Boolean).join(' · ')} <span className="text-t3">(venta del {fecha(c.fecha_contrato)})</span></span>
-            <span className="num">{dinero(c.total, c.moneda)}</span>
-          </label>
-        ))}
+        {cuotas.data?.map((c) => {
+          const elegida = elegidas.includes(c.id!)
+          const parcial = elegida && Math.abs(aFacturar(c) - (c.monto_neto ?? 0)) > 0.005
+          return (
+            <div key={c.id} className="border-b border-line px-3 py-2 text-sm last:border-0">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={elegida}
+                  onChange={(e) => setElegidas(e.target.checked ? [...elegidas, c.id!] : elegidas.filter((x) => x !== c.id))} />
+                <span className="flex-1">{[c.marca, c.servicio, c.concepto].filter(Boolean).join(' · ')} <span className="text-t3">(venta del {fecha(c.fecha_contrato)})</span></span>
+                <span className="num">{dinero(elegida ? totalDe(c) : c.total, c.moneda)}</span>
+              </label>
+              {elegida && <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-6 text-xs text-t2">
+                <span>Monto a facturar (sin IGV)</span>
+                <Input type="number" step="0.01" min="0" className="w-32 py-1" aria-label={`Monto a facturar de ${c.concepto}`}
+                  value={montos[c.id!] ?? String(c.monto_neto ?? '')} onChange={(e) => setMontos({ ...montos, [c.id!]: e.target.value })} />
+                <span className="text-t3">de {dinero(c.monto_neto, c.moneda)}</span>
+                {parcial && aFacturar(c) < (c.monto_neto ?? 0) && aFacturar(c) > 0 &&
+                  <span className="text-warning">queda {dinero((c.monto_neto ?? 0) - aFacturar(c), c.moneda)} por facturar</span>}
+                {aFacturar(c) > (c.monto_neto ?? 0) + 0.005 && <span className="text-critical">más que la cuota</span>}
+              </div>}
+            </div>
+          )
+        })}
       </div>
       <div className="mt-3 flex justify-between text-sm">
         <span className="text-t2">Total del comprobante</span>
