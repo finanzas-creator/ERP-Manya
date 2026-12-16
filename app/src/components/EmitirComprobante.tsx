@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEmpresas } from '../lib/catalogos'
 import { ok, supabase } from '../lib/supabase'
+import { subirArchivo } from '../lib/archivos'
 import { dinero, fecha, hoyISO, pct } from '../lib/formato'
 import { Boton, Campo, Input, MensajeError, Modal, Select } from './ui'
 
@@ -18,6 +19,8 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const [limite, setLimite] = useState('')
   const [elegidas, setElegidas] = useState<string[]>(preseleccion)
   const [detraccion, setDetraccion] = useState<number | null>(null)
+  const [pdf, setPdf] = useState<File | null>(null)
+  const [xml, setXml] = useState<File | null>(null)
 
   const cuotas = useQuery({
     queryKey: ['por-facturar', clienteId],
@@ -54,9 +57,23 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const emitir = useMutation({
     mutationFn: async () => {
       if (!empresa) throw new Error('Elige la empresa emisora')
-      ok(await supabase.rpc('emitir_comprobante', {
+      const id = ok(await supabase.rpc('emitir_comprobante', {
         p_empresa: empresa, p_tipo: tipo, p_serie_numero: serie, p_fecha_emision: emision,
-        p_cuotas: elegidas, p_fecha_limite: limite || null, p_pct_detraccion: detraccion }))
+        p_cuotas: elegidas, p_fecha_limite: limite || null, p_pct_detraccion: detraccion })) as string
+      // R-74: con su PDF, el comprobante se adjunta solo a su factura en Xero
+      if (pdf || xml) {
+        try {
+          // misma carpeta que al subirlo desde Facturación: RUC de la empresa / serie-número
+          const prefijo = `${empresas?.find((e) => e.id === empresa)?.ruc ?? empresa}/${serie || id}`
+          const datos: { archivo_pdf?: string; archivo_xml?: string } = {}
+          if (pdf) datos.archivo_pdf = await subirArchivo('comprobantes', prefijo, pdf)
+          if (xml) datos.archivo_xml = await subirArchivo('comprobantes', prefijo, xml)
+          ok(await supabase.from('comprobante').update(datos).eq('id', id))
+        } catch (e) {
+          qc.invalidateQueries()
+          throw new Error(`El comprobante se emitió, pero el archivo no se subió (${(e as Error).message}). Súbelo desde Facturación.`)
+        }
+      }
     },
     onSuccess: () => { qc.invalidateQueries(); onCerrar() },
   })
@@ -103,6 +120,14 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
         <span className="text-t2">Total del comprobante</span>
         <span className="num font-semibold">{dinero(total, moneda)}{detraccion ? <span className="ml-2 font-normal text-t3">detracción {pct(detraccion)} = {dinero(total * detraccion, moneda)}</span> : null}</span>
       </div>
+      {tipo !== 'comanda' && <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Campo label="PDF del comprobante" ayuda="Se adjunta solo a la factura en Xero (R-74)">
+          <input type="file" accept="application/pdf" className="text-sm" onChange={(e) => setPdf(e.target.files?.[0] ?? null)} />
+        </Campo>
+        <Campo label="XML (opcional)">
+          <input type="file" accept=".xml,text/xml,application/xml" className="text-sm" onChange={(e) => setXml(e.target.files?.[0] ?? null)} />
+        </Campo>
+      </div>}
       <div className="mt-3"><MensajeError error={emitir.error} /></div>
       <div className="mt-4 flex justify-end gap-2">
         <Boton onClick={onCerrar}>Cancelar</Boton>
