@@ -42,6 +42,7 @@ begin
   select f into p from jsonb_array_elements(xero_facturas_pendientes()) f where (f->>'documento')::bigint =
     (select id from xero_documento where comprobante_id = c1);
   assert p #>> '{factura,Status}' = 'AUTHORISED' and p #>> '{factura,InvoiceNumber}' = 'E001-9001', 'R-74 aprobada';
+  assert p #>> '{factura,Reference}' = 'E001-9001', 'R-74 la referencia es el número de la factura';
 
   -- enviado no se vuelve a enviar
   perform xero_documento_resultado((select id from xero_documento where comprobante_id = c1), true, 'x-1', 'E001-9001', 'AUTHORISED', null);
