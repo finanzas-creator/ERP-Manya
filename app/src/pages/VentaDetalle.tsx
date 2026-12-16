@@ -6,6 +6,7 @@ import { dinero, fecha, hoyISO, pct, usd } from '../lib/formato'
 import { Boton, Campo, Card, Estado, Input, MensajeError, Modal, Nota, Renglon, Tabla, Titulo, Select } from '../components/ui'
 import { useEmpresas, usePlantillas } from '../lib/catalogos'
 import { CambiarEmpresaVenta, useRenovarVenta } from '../components/EmpresaVenta'
+import { EditarVenta } from '../components/EditarVenta'
 import { PagoModal } from '../components/Pago'
 import { EmitirComprobante } from '../components/EmitirComprobante'
 import { AnularModal, type TablaAnulable } from '../components/Anular'
@@ -52,6 +53,7 @@ export default function VentaDetalle() {
   const renovar = useRenovarVenta((nueva) => navigate(`/ventas/${nueva}`))   // R-51, R-40
   const { data: empresas } = useEmpresas()
   const [cambiarEmpresa, setCambiarEmpresa] = useState(false)
+  const [editarVenta, setEditarVenta] = useState(false)
 
   const v = venta.data
   if (!v) return <MensajeError error={venta.error} />
@@ -64,12 +66,15 @@ export default function VentaDetalle() {
       <Titulo accion={<div className="flex flex-wrap gap-2">
         {puedeAgregar('venta') && v.modalidad === 'mensual' && v.fecha_fin && <Boton onClick={() => renovar.renovar(v.id!)} disabled={renovar.pendiente}>Renovar ciclo</Boton>}
         {puedeAgregar('comprobante') && porFacturar.length > 0 && <Boton onClick={() => setEmitir(true)}>Emitir comprobante</Boton>}
+        {puedeEditar('venta') && <Boton onClick={() => setEditarVenta(true)}>Editar</Boton>}
         {puedeEditar('venta') && <Boton variante="peligro" onClick={() => setAnular({ tabla: 'venta', id: v.id!, titulo: 'Anular venta', onListo: () => navigate('/ventas') })}>Anular</Boton>}
       </div>}>
         {v.marca ?? v.cliente} · {v.servicio}
       </Titulo>
       <MensajeError error={renovar.error} />
       {renovar.modal}
+      {editarVenta && <EditarVenta venta={v} onCerrar={() => setEditarVenta(false)}
+        onListo={(nueva) => { setEditarVenta(false); if (nueva !== v.id) navigate(`/ventas/${nueva}`) }} />}
       {cambiarEmpresa && <CambiarEmpresaVenta venta={v.id!} actual={v.empresa_id ?? null} onCerrar={() => setCambiarEmpresa(false)} />}
       <EnSheet que="La venta, sus cuotas, comprobantes y pagos" plural />
 

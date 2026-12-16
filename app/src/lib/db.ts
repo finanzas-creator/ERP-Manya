@@ -172,6 +172,7 @@ export type Database = {
       cuota_empresa_de_su_venta: { Args: Record<string, unknown>; Returns: unknown }
       detraccion_sugerida: { Args: Record<string, unknown>; Returns: unknown }
       edita_facturado_libre: { Args: Record<string, unknown>; Returns: unknown }
+      editar_venta: { Args: Record<string, unknown>; Returns: unknown }
       emitir_comprobante: { Args: Record<string, unknown>; Returns: unknown }
       emitir_nota_credito: { Args: Record<string, unknown>; Returns: unknown }
       etapa_cobranza: { Args: Record<string, unknown>; Returns: unknown }
