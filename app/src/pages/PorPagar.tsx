@@ -9,6 +9,7 @@ import { ConstanciaCelda } from '../components/Constancia'
 import { MontoDoble, PorMoneda } from '../lib/moneda'
 import { Boton, Campo, Card, Estado, Input, MensajeError, Modal, Nota, Panel, Renglon, Select, Tabla, Titulo } from '../components/ui'
 import type { Fila } from '../lib/db'
+import { BuscarRuc } from '../components/BuscarRuc'
 
 type Doc = Fila<'v_documento_recibido'>
 const TIPOS: Record<string, string> = { factura: 'Factura', boleta: 'Boleta', recibo_honorarios: 'Recibo por honorarios', otro: 'Otro' }
@@ -148,6 +149,11 @@ function NuevoDocumento({ onCerrar, onCreado }: { onCerrar: () => void; onCreado
         <Campo label="Proveedor"><Select value={f.proveedor} onChange={set('proveedor')}>
           <option value="">Seleccionar…</option><option value="__nuevo">+ Proveedor nuevo</option>
           {proveedores?.map((p) => <option key={p.id} value={p.id!}>{p.nombre}{p.ruc ? ` · ${p.ruc}` : ''}</option>)}</Select></Campo>
+        {/* con el RUC: si ya es proveedor se elige; si no, SUNAT da el nombre y se crea al registrar */}
+        <div className="sm:col-span-2"><BuscarRuc textoNuevo="Usar como proveedor nuevo"
+          existentes={(proveedores ?? []).map((p) => ({ id: p.id!, ruc: p.ruc, nombre: p.nombre }))}
+          onExistente={(id) => setF((x) => ({ ...x, proveedor: id }))}
+          onNuevo={(d) => setF((x) => ({ ...x, proveedor: '__nuevo', nombreNuevo: d.nombre, rucNuevo: d.ruc }))} /></div>
         {f.proveedor === '__nuevo' && <>
           <Campo label="Nombre o razón social"><Input value={f.nombreNuevo} onChange={set('nombreNuevo')} /></Campo>
           <Campo label="RUC o DNI"><Input value={f.rucNuevo} onChange={set('rucNuevo')} /></Campo></>}

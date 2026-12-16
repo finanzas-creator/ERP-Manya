@@ -4,6 +4,7 @@ import { useEmpresas } from '../lib/catalogos'
 import { ok, supabase } from '../lib/supabase'
 import { subirArchivo } from '../lib/archivos'
 import { RazonSocialModal } from './RazonSocialModal'
+import { BuscarRuc } from './BuscarRuc'
 import { dinero, fecha, hoyISO, pct } from '../lib/formato'
 import { Boton, Campo, Input, MensajeError, Modal, Select } from './ui'
 
@@ -133,7 +134,16 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
               {razones.data?.map((r) => <option key={r.id} value={r.id}>{r.nombre}{r.numero ? ` · ${r.tipo_documento} ${r.numero}` : ''}</option>)}
             </Select>
           </Campo>
-          <button type="button" className="mt-1 text-xs text-accent hover:underline" onClick={() => setNuevaRazon(true)}>+ Agregar razón social</button>
+          {/* R-24: con el RUC se elige la razón social; si el cliente no la tiene, SUNAT da sus datos y se agrega */}
+          <div className="mt-2"><BuscarRuc
+            existentes={(razones.data ?? []).map((r) => ({ id: r.id, ruc: r.numero, nombre: r.nombre }))}
+            onExistente={setRazon}
+            onNuevo={async (d) => {
+              const nueva = ok(await supabase.from('razon_social').insert({ cliente_id: clienteId, tipo_documento: 'RUC', numero: d.ruc,
+                nombre: d.nombre, direccion_fiscal: d.direccion || null }).select('id').single())
+              await razones.refetch(); setRazon(nueva.id); qc.invalidateQueries({ queryKey: ['razones'] })
+            }} /></div>
+          <button type="button" className="mt-1 text-xs text-accent hover:underline" onClick={() => setNuevaRazon(true)}>+ Agregar razón social con otro documento (DNI, extranjero…)</button>
         </div>}
         {tipo !== 'comanda' && <Campo label="Serie-número" ayuda={series.data && series.data.length > 1
             ? <>Otras series: {series.data.slice(1).map((x) => <button key={x.serie} type="button" className="mr-2 text-accent hover:underline" onClick={() => setSerie(x.siguiente!)}>{x.siguiente}</button>)}</>
