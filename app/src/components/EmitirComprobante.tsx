@@ -16,7 +16,6 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const [empresa, setEmpresa] = useState<number | ''>('')
   const [tipo, setTipo] = useState('factura')
   const [serie, setSerie] = useState('')
-  const [serieEscrita, setSerieEscrita] = useState(false)   // lo que escribe el usuario manda sobre la sugerencia
   const [emision, setEmision] = useState(hoyISO())
   const [limite, setLimite] = useState('')
   const [elegidas, setElegidas] = useState<string[]>(preseleccion)
@@ -47,7 +46,8 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
     queryFn: async () => ok(await supabase.from('v_serie_comprobante').select('serie, siguiente')
       .eq('empresa_id', Number(empresa)).eq('tipo', tipo as 'factura').eq('activo', true).order('serie')),
   })
-  useEffect(() => { if (series.data?.[0] && !serieEscrita) setSerie(series.data[0].siguiente!) }, [series.data, serieEscrita])
+  // el siguiente número de cada serie es solo una sugerencia (en gris): el número real lo escribe o acepta el usuario
+  const sugeridos = series.data?.map((x) => x.siguiente!).filter(Boolean) ?? []
 
   useEffect(() => {   // detracción sugerida por la regla R-22; editable
     if (!elegidas.length) { setDetraccion(null); return }
@@ -77,6 +77,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const emitir = useMutation({
     mutationFn: async () => {
       if (!empresa) throw new Error('Elige la empresa emisora')
+      if (tipo !== 'comanda' && !serie.trim()) throw new Error('Escribe la serie y número del comprobante (o usa el sugerido)')
       if (tipo !== 'comanda' && razones.data?.length && !razon) throw new Error('Elige la razón social a la que se emite (R-24)')
       for (const c of sel) {
         const m = aFacturar(c)
@@ -145,10 +146,10 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
             }} /></div>
           <button type="button" className="mt-1 text-xs text-accent hover:underline" onClick={() => setNuevaRazon(true)}>+ Agregar razón social con otro documento (DNI, extranjero…)</button>
         </div>}
-        {tipo !== 'comanda' && <Campo label="Serie-número" ayuda={series.data && series.data.length > 1
-            ? <>Otras series: {series.data.slice(1).map((x) => <button key={x.serie} type="button" className="mr-2 text-accent hover:underline" onClick={() => setSerie(x.siguiente!)}>{x.siguiente}</button>)}</>
-            : series.data?.length ? 'Siguiente número de la serie' : undefined}>
-          <Input placeholder="E001-1234" value={serie} onChange={(e) => { setSerie(e.target.value); setSerieEscrita(true) }} /></Campo>}
+        {tipo !== 'comanda' && <Campo label="Serie-número" ayuda={sugeridos.length
+            ? <>Sugerido: {sugeridos.map((x) => <button key={x} type="button" className="mr-2 text-accent hover:underline" onClick={() => setSerie(x)}>usar {x}</button>)}</>
+            : 'Tal como salió en el comprobante'}>
+          <Input placeholder={sugeridos[0] ?? 'E001-1234'} value={serie} onChange={(e) => setSerie(e.target.value)} /></Campo>}
         <Campo label="Fecha de emisión"><Input type="date" value={emision} onChange={(e) => setEmision(e.target.value)} /></Campo>
         <Campo label="Vence (según cliente)"><Input type="date" value={limite} onChange={(e) => setLimite(e.target.value)} /></Campo>
         <Campo label="% detracción" ayuda="Sugerido por la regla R-22">
