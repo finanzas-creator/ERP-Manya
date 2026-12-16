@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ok, supabase } from '../lib/supabase'
 import { Boton, Campo, Input, MensajeError, Modal, Select } from './ui'
@@ -21,7 +21,13 @@ export function RazonSocialModal({ clienteId, razon, onCerrar, onGuardada }:
   const sunat = useMutation({
     mutationFn: async () => ok(await supabase.rpc('consultar_ruc', { p_ruc: f.numero.trim() })) as unknown as
       { nombre: string; estado: string; condicion: string; direccion: string },
+    // al encontrarlo, completa nombre legal y dirección fiscal si están vacíos (si ya hay datos, se ofrecen con un clic)
+    onSuccess: (d) => setF((x) => ({ ...x, nombre: x.nombre.trim() ? x.nombre : d.nombre,
+      direccion_fiscal: x.direccion_fiscal.trim() ? x.direccion_fiscal : (d.direccion?.trim() ?? '') })),
   })
+  // con los 11 dígitos del RUC se consulta SUNAT solo
+  const rucCompleto = f.tipo_documento === 'RUC' && /^\d{11}$/.test(f.numero.trim())
+  useEffect(() => { if (rucCompleto && !razon) sunat.mutate() }, [f.numero, rucCompleto]) // eslint-disable-line react-hooks/exhaustive-deps
   const guardar = useMutation({
     mutationFn: async () => {
       if (!f.nombre.trim()) throw new Error('Escribe el nombre legal')
@@ -51,8 +57,10 @@ export function RazonSocialModal({ clienteId, razon, onCerrar, onGuardada }:
           <div className="font-medium">{sunat.data.nombre}</div>
           <div className={`text-xs ${sunat.data.estado === 'ACTIVO' && sunat.data.condicion === 'HABIDO' ? 'text-good' : 'text-critical'}`}>{sunat.data.estado} · {sunat.data.condicion}</div>
           {sunat.data.direccion && <div className="text-xs text-t3">{sunat.data.direccion}</div>}
-          <button className="mt-1 text-xs text-accent hover:underline"
-            onClick={() => setF({ ...f, nombre: sunat.data!.nombre, direccion_fiscal: sunat.data!.direccion?.trim() || f.direccion_fiscal })}>Usar estos datos</button>
+          {f.nombre.trim() === sunat.data.nombre.trim()
+            ? <div className="mt-1 text-xs text-t3">Nombre y dirección tomados de SUNAT</div>
+            : <button className="mt-1 text-xs text-accent hover:underline"
+                onClick={() => setF({ ...f, nombre: sunat.data!.nombre, direccion_fiscal: sunat.data!.direccion?.trim() || f.direccion_fiscal })}>Usar estos datos</button>}
         </div>}
         <MensajeError error={sunat.error} />
         <Campo label="Nombre legal"><Input value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></Campo>
