@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEmpresas } from '../lib/catalogos'
 import { ok, supabase } from '../lib/supabase'
 import { subirArchivo } from '../lib/archivos'
+import { RazonSocialModal } from './RazonSocialModal'
 import { dinero, fecha, hoyISO, pct } from '../lib/formato'
 import { Boton, Campo, Input, MensajeError, Modal, Select } from './ui'
 
@@ -20,6 +21,15 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const [elegidas, setElegidas] = useState<string[]>(preseleccion)
   const [detraccion, setDetraccion] = useState<number | null>(null)
   const [pdf, setPdf] = useState<File | null>(null)
+  // R-24: razón social a la que se emite (la que se imprime y la que va a Xero como contacto)
+  const [razon, setRazon] = useState('')
+  const [nuevaRazon, setNuevaRazon] = useState(false)
+  const razones = useQuery({
+    queryKey: ['razones', clienteId],
+    queryFn: async () => ok(await supabase.from('razon_social').select('id, nombre, numero, tipo_documento')
+      .eq('cliente_id', clienteId).is('anulado_en', null).order('nombre')),
+  })
+  useEffect(() => { if (razones.data?.length === 1 && !razon) setRazon(razones.data[0].id) }, [razones.data]) // eslint-disable-line react-hooks/exhaustive-deps
   // R-85: monto a facturar por cuota (sin IGV); vacío = toda la cuota
   const [montos, setMontos] = useState<Record<string, string>>({})
   const [xml, setXml] = useState<File | null>(null)
@@ -66,6 +76,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const emitir = useMutation({
     mutationFn: async () => {
       if (!empresa) throw new Error('Elige la empresa emisora')
+      if (tipo !== 'comanda' && razones.data?.length && !razon) throw new Error('Elige la razón social a la que se emite (R-24)')
       for (const c of sel) {
         const m = aFacturar(c)
         if (!(m > 0)) throw new Error(`Escribe un monto mayor que cero para "${c.concepto}"`)
@@ -74,6 +85,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
       const id = ok(await supabase.rpc('emitir_comprobante_montos', {
         p_empresa: Number(empresa), p_tipo: tipo as 'factura', p_serie_numero: serie, p_fecha_emision: emision,
         p_cuotas: elegidas, p_fecha_limite: limite || undefined, p_pct_detraccion: detraccion ?? undefined,
+        p_razon_social: razon || undefined,
         // vacío o igual a la cuota = toda la cuota; menor = se divide y el saldo queda por facturar (R-85)
         p_montos: elegidas.map((qid) => { const c = sel.find((x) => x.id === qid); const m = c ? aFacturar(c) : null
           return c && m != null && Math.abs(m - (c.monto_neto ?? 0)) > 0.005 ? m : null }) as unknown as number[],
@@ -112,6 +124,17 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
             <option value="recibo_honorarios">Recibo por honorarios</option><option value="comanda">Comanda (interna)</option>
           </Select>
         </Campo>
+        {tipo !== 'comanda' && <div className="sm:col-span-2">
+          <Campo label="Razón social (a quién se emite)" ayuda={razones.data && !razones.data.length
+              ? 'El cliente no tiene razón social registrada: agrégala con su RUC'
+              : 'Es la que se imprime en el comprobante y la que va a Xero (R-24)'}>
+            <Select value={razon} onChange={(e) => setRazon(e.target.value)}>
+              <option value="">Seleccionar…</option>
+              {razones.data?.map((r) => <option key={r.id} value={r.id}>{r.nombre}{r.numero ? ` · ${r.tipo_documento} ${r.numero}` : ''}</option>)}
+            </Select>
+          </Campo>
+          <button type="button" className="mt-1 text-xs text-accent hover:underline" onClick={() => setNuevaRazon(true)}>+ Agregar razón social</button>
+        </div>}
         {tipo !== 'comanda' && <Campo label="Serie-número" ayuda={series.data && series.data.length > 1
             ? <>Otras series: {series.data.slice(1).map((x) => <button key={x.serie} type="button" className="mr-2 text-accent hover:underline" onClick={() => setSerie(x.siguiente!)}>{x.siguiente}</button>)}</>
             : series.data?.length ? 'Siguiente número de la serie' : undefined}>
@@ -166,6 +189,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
         <Boton onClick={onCerrar}>Cancelar</Boton>
         <Boton variante="primario" disabled={!elegidas.length || emitir.isPending} onClick={() => emitir.mutate()}>Emitir</Boton>
       </div>
+      {nuevaRazon && <RazonSocialModal clienteId={clienteId} razon={null} onCerrar={() => setNuevaRazon(false)} onGuardada={setRazon} />}
     </Modal>
   )
 }

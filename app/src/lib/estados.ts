@@ -55,3 +55,8 @@ export const ROLES = {
   ceo: 'CEO',
   lector: 'Lector',
 } as const
+
+/** R-24: tipos de documento de una razón social (catálogo 06 SUNAT). */
+export const DOCUMENTO: Record<'RUC' | 'DNI' | 'CE' | 'PASAPORTE' | 'SIN_DOCUMENTO', string> = {
+  RUC: 'RUC', DNI: 'DNI', CE: 'Carné de extranjería', PASAPORTE: 'Pasaporte', SIN_DOCUMENTO: 'Sin documento',
+}

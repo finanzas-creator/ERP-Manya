@@ -46,3 +46,24 @@ begin
   end;
   assert fallo, 'R-85 nunca se factura más que el monto del contrato';
 end $$;
+
+-- R-24: al emitir se elige la razón social; obligatoria si el cliente tiene alguna; va a Xero como contacto
+do $$
+declare v uuid; q uuid; c uuid; cli uuid; rs uuid; fallo boolean := false;
+begin
+  insert into cliente (razon_social) values ('Grupo R-24') returning id into cli;
+  insert into razon_social (cliente_id, tipo_documento, numero, nombre) values (cli, 'RUC', '20538211380', 'AUCALLAMA BEACH CLUB S.A.C.')
+    returning id into rs;
+  v := registrar_venta(p_cliente => cli, p_servicio => (select min(id) from servicio), p_fecha_contrato => '2026-12-14',
+         p_monto_neto => 400, p_plantilla => (select id from plantilla_pago where nombre = '100% R-85'),
+         p_equipo => 1::smallint, p_partner => 1, p_empresa => 1::smallint);
+  select id into q from cuota where venta_id = v;
+  begin
+    perform emitir_comprobante_montos(1::smallint, 'factura', 'F001-861', '2026-12-16', array[q], array[null::numeric]);
+  exception when others then fallo := sqlerrm like 'R-24%';
+  end;
+  assert fallo, 'R-24 sin razón social no se emite si el cliente tiene alguna';
+  c := emitir_comprobante_montos(1::smallint, 'factura', 'F001-862', '2026-12-16', array[q], array[null::numeric], p_razon_social => rs);
+  assert (select razon_social_id from comprobante where id = c) = rs, 'R-24 el comprobante guarda su razón social';
+  assert (select cliente_ruc from v_facturacion where id = c) = '20538211380', 'R-24 el RUC es el de la razón social';
+end $$;
