@@ -10,6 +10,13 @@ begin
   end loop;
   -- lo que se registra solo en el ERP
   update empresa set direccion_fiscal = 'Av. Uno 123' where id = 1;
+  -- R-72: códigos del sheet y servicios desactivados viven solo en el ERP (el sheet no los trae)
+  update categoria set codigo_sheet = 'UX_UI' where nombre = 'UX/UI';
+  update empresa set prefijo_sheet = 'MM ' where id = 2;
+  update servicio set activo = false where id = (select min(id) from servicio);
+  update carga.categoria set codigo_sheet = null;
+  update carga.empresa set prefijo_sheet = '';
+  update carga.servicio set activo = true;
   update cuenta_bancaria set numero = '193-1', cci = '002193' where nombre = 'BCP USD';
   -- una cuenta que solo vive en el ERP (no está en el sheet), con su banco de Xero y un pago a proveedor
   insert into cuenta_bancaria (nombre, empresa_id, moneda, recibe_cobros) values ('Caja chica prueba', null, 'PEN', false);
@@ -43,6 +50,9 @@ begin
   assert (r ->> 'venta')::int = 4, format('R-71 resumen: %s', r);
   assert (select direccion_fiscal from empresa where id = 1) = 'Av. Uno 123', 'R-71 datos fiscales de la empresa';
   assert (select cci from cuenta_bancaria where nombre = 'BCP USD') = '002193', 'R-71 N° de cuenta y CCI';
+  assert (select codigo_sheet from categoria where nombre = 'UX/UI') = 'UX_UI', 'R-72 el código del tipo de servicio en el sheet se conserva';
+  assert (select prefijo_sheet from empresa where id = 2) = 'MM ', 'R-72 el prefijo MM de Manya Media se conserva';
+  assert not (select activo from servicio where id = (select min(id) from servicio)), 'R-71 un servicio desactivado sigue desactivado';
   assert (select count(*) from cuenta_bancaria where nombre = 'Caja chica prueba' and not recibe_cobros) = 1, 'R-71 la cuenta que solo vive en el ERP se conserva';
   assert not (select recibe_cobros from cuenta_bancaria where nombre = 'BCP USD'), 'R-71 "recibe cobros" se conserva';
   assert (select c.nombre from xero_banco x join cuenta_bancaria c on c.id = x.cuenta_id where x.account_id = 'acc-caja') = 'Caja chica prueba',
