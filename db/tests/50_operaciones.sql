@@ -7,7 +7,7 @@ do $$
 declare vid uuid; nueva uuid; cid uuid; r record; n int;
 begin
   -- R-11: venta de 1000.01 con plantilla 60/40 -> 600.01 + 400.00 (la última absorbe el redondeo)
-  vid := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
+  vid := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_empresa => 1::smallint, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
                          p_fecha_contrato => '2026-05-01', p_fecha_fin => '2026-07-31',
                          p_monto_neto => 1000.01, p_plantilla => (select id from plantilla_pago where nombre = '60/40'));
   select array_agg(monto_neto::numeric order by orden) as m, array_agg(fecha_limite order by orden) as f into r
@@ -30,7 +30,7 @@ begin
   assert r.ok and r.p = 1180.01, format('R-32 %s', r);
 
   -- R-51: renovar el plan mensual de enero -> nuevo ciclo feb 10 -> mar 10 con la misma cuota
-  nueva := renovar_venta('00000000-0000-0000-0000-0000000000a1');
+  nueva := renovar_venta('00000000-0000-0000-0000-0000000000a1', 1::smallint);
   select fecha_contrato, fecha_fin, monto_neto, cuotas into r from v_venta where id = nueva;
   assert r.fecha_contrato = '2026-02-10' and r.fecha_fin = '2026-03-10' and r.monto_neto = 1000 and r.cuotas = 1,
     format('R-51 %s', r);
@@ -49,10 +49,10 @@ end $$;
 do $$
 declare v1 uuid; v2 uuid;
 begin
-  v1 := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
+  v1 := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_empresa => 1::smallint, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
                         p_fecha_contrato => '2026-05-01', p_monto_neto => 500, p_plantilla => (select id from plantilla_pago where nombre = '60/40'),
                         p_modalidad => 'mensual');
-  v2 := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
+  v2 := registrar_venta(p_equipo => 1::smallint, p_partner => 1, p_empresa => 1::smallint, p_cliente => '00000000-0000-0000-0000-0000000000c2', p_servicio => 2,
                         p_fecha_contrato => '2026-05-01', p_monto_neto => 500, p_plantilla => (select id from plantilla_pago where nombre = '60/40'),
                         p_modalidad => 'proyecto');
   assert (select modalidad from venta where id = v1) = 'mensual', 'R-02 modalidad fijada en el contrato';

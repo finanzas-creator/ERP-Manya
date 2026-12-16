@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useClientes, useConfig, useEquipos, useMarcas, usePersonas, usePlantillas, useServicios } from '../lib/catalogos'
+import { useClientes, useConfig, useEmpresas, useEquipos, useMarcas, usePersonas, usePlantillas, useServicios } from '../lib/catalogos'
 import { ok, supabase } from '../lib/supabase'
 import { hoyISO } from '../lib/formato'
 import { Boton, Campo, Card, Input, MensajeError, Select, Titulo } from '../components/ui'
@@ -24,12 +24,13 @@ function Formulario() {
   const { data: equipos } = useEquipos()
   const { data: personas } = usePersonas()
   const { data: plantillas } = usePlantillas()
+  const { data: empresas } = useEmpresas()
   const { data: config } = useConfig()
   const [params] = useSearchParams()
 
   const [f, setF] = useState({
     cliente: params.get('cliente') ?? '', modalidad: '', clienteNuevo: '', marca: '', servicio: '', fecha: hoyISO(), fin: '', descripcion: '',
-    moneda: 'USD', monto: '', igv: '', equipo: '', partner: '', comision: '', plantilla: '',
+    moneda: 'USD', monto: '', igv: '', equipo: '', partner: '', comision: '', plantilla: '', empresa: '',
   })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const servicio = servicios?.find((s) => String(s.id) === f.servicio)
@@ -48,7 +49,8 @@ function Formulario() {
         clienteId = (ok(await supabase.from('cliente').insert({ razon_social: f.clienteNuevo.trim() }).select('id').single())).id
       }
       if (!clienteId || !f.servicio || !(Number(f.monto) >= 0) || !f.plantilla) throw new Error('Completa cliente, servicio, monto y forma de pago')
-      // R-40: toda venta nueva lleva equipo y partner comercial (el % de comisión puede ser 0)
+      // R-40: toda venta nueva lleva empresa, equipo y partner comercial (el % de comisión puede ser 0)
+      if (!f.empresa) throw new Error('Elige la empresa de la venta (Templates o Manya Media)')
       if (!f.equipo || !f.partner) throw new Error('Elige el equipo y el partner comercial (el % de comisión puede ser 0)')
       return ok(await supabase.rpc('registrar_venta', {
         p_cliente: clienteId, p_servicio: Number(f.servicio), p_fecha_contrato: f.fecha, p_monto_neto: Number(f.monto),
@@ -56,7 +58,7 @@ function Formulario() {
         p_descripcion: f.descripcion || null, p_moneda: f.moneda,
         p_pct_igv: f.igv === '' ? null : Number(f.igv) / 100, p_equipo: f.equipo ? Number(f.equipo) : null,
         p_partner: f.partner ? Number(f.partner) : null, p_pct_comision: f.comision ? Number(f.comision) / 100 : 0,
-        p_modalidad: modalidad ?? null,
+        p_modalidad: modalidad ?? null, p_empresa: Number(f.empresa),
       })) as string
     },
     onSuccess: (id) => { qc.invalidateQueries(); navigate(`/ventas/${id}`) },
@@ -67,6 +69,12 @@ function Formulario() {
       <Titulo>Nueva venta</Titulo>
       <Card>
         <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Campo label="Empresa *" ayuda="Sus comprobantes se emiten por esta empresa (R-40)">
+            <Select value={f.empresa} onChange={set('empresa')}>
+              <option value="">Seleccionar…</option>
+              {empresas?.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+            </Select>
+          </Campo>
           <Campo label="Cliente">
             <Select value={f.cliente} onChange={set('cliente')}>
               <option value="">Seleccionar…</option>

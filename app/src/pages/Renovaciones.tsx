@@ -8,6 +8,7 @@ import type { Fila } from '../lib/db'
 import { useOrigenSheet } from '../lib/origen'
 import { useRol } from '../lib/sesion'
 import { EnSheet } from '../components/EnSheet'
+import { useRenovarVenta } from '../components/EmpresaVenta'
 
 type Ren = Fila<'v_renovacion'>
 type Vista = 'por_vencer' | 'vencida' | 'caida' | 'vigente' | 'todas'
@@ -30,10 +31,7 @@ export default function Renovaciones() {
     queryKey: ['renovaciones'],
     queryFn: async () => ok(await supabase.from('v_renovacion').select('*').order('vence', { nullsFirst: true })),
   })
-  const renovar = useMutation({
-    mutationFn: async (venta: string) => ok(await supabase.rpc('renovar_venta', { p_venta: venta })),
-    onSuccess: () => qc.invalidateQueries(),
-  })
+  const renovar = useRenovarVenta()   // R-51; pide la empresa si la venta original no tiene (R-40)
   const finalizar = useMutation({
     mutationFn: async (sc: string) => ok(await supabase.rpc('finalizar_servicio', { p_servicio_contratado: sc })),
     onSuccess: () => { setConfirmar(null); qc.invalidateQueries() },
@@ -73,6 +71,7 @@ export default function Renovaciones() {
           { clave: 'vigente', label: 'Vigentes' }, { clave: 'todas', label: `Todas (${data?.length ?? 0})` }]} />
       </div>
       <MensajeError error={renovar.error ?? finalizar.error} />
+      {renovar.modal}
       {confirmar && (
         <Card className="mb-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
@@ -99,7 +98,7 @@ export default function Renovaciones() {
           { titulo: 'Monto mensual', derecha: true, celda: (r) => dinero(r.monto_neto, r.moneda) },
           { titulo: '', celda: (r) => puedeAgregar('venta') && (
             <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-              <Boton disabled={!r.vence || renovar.isPending} onClick={() => renovar.mutate(r.ultima_venta_id!)}
+              <Boton disabled={!r.vence || renovar.pendiente} onClick={() => renovar.renovar(r.ultima_venta_id!)}
                 title={(r.deuda_vencida_usd ?? 0) > 0.5 ? 'Ojo: el cliente tiene deuda vencida' : undefined}>Renovar</Boton>
               {!lector && <Boton variante="fantasma" onClick={() => setConfirmar(r)}>No renueva</Boton>}
             </div>) },

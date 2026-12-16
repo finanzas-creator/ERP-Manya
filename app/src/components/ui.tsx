@@ -2,6 +2,7 @@ import { cloneElement, isValidElement, useEffect, useId, useRef, type ButtonHTML
 import { ESTADOS, type Tono } from '../lib/estados'
 import { esAnio, hoyISO, MESES, mesActual, moverPeriodo, TODO } from '../lib/formato'
 import { Icono } from './iconos'
+import { opcionesDe, SelectBuscable, UMBRAL_BUSCADOR } from './SelectBuscable'
 
 const TONOS: Record<Tono, string> = {
   good: 'bg-good-bg text-good',
@@ -269,9 +270,15 @@ export function Campo({ label, children, ayuda }: { label: string; children: Rea
   )
 }
 
-const inputCls = 'rounded-lg border border-line bg-s1 px-2.5 py-1.5 text-sm outline-none focus:border-accent'
+// En el celular la letra va en 16px: con menos, el iPhone se acerca solo al tocar el campo
+const inputCls = 'rounded-lg border border-line bg-s1 px-2.5 py-1.5 text-base outline-none focus:border-accent sm:text-sm'
 export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={`${inputCls} ${p.className ?? ''}`} />
-export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={`${inputCls} ${p.className ?? ''}`} />
+/** Lista desplegable. Si es larga (clientes, marcas, servicios…) se vuelve buscable sola: mismo uso en toda la app. */
+export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => {
+  const opciones = opcionesDe(p.children)
+  const className = `${inputCls} ${p.className ?? ''}`
+  return opciones.length >= UMBRAL_BUSCADOR ? <SelectBuscable {...p} opciones={opciones} className={className} /> : <select {...p} className={className} />
+}
 CONTROLES.push(Input, Select)
 
 export function Modal({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: ReactNode }) {

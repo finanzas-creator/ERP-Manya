@@ -44,7 +44,7 @@ begin
   select sum(ingreso_usd) into v from v_ingreso_venta_mes
    where venta_id = '00000000-0000-0000-0000-0000000000a2' and periodo = '2026-01-01';
   assert v = 4000, format('R-02 proyecto fijado como mensual: todo en enero, obtenido %s', v);
-  nueva := renovar_venta('00000000-0000-0000-0000-0000000000a2');
+  nueva := renovar_venta('00000000-0000-0000-0000-0000000000a2', 1::smallint);
   assert (select modalidad from venta where id = nueva) = 'mensual', 'R-51 renovar conserva la modalidad de la venta';
   delete from cuota where venta_id = nueva;
   delete from venta where id = nueva;

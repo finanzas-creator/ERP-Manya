@@ -4,7 +4,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ok, supabase } from '../lib/supabase'
 import { dinero, fecha, hoyISO, pct, usd } from '../lib/formato'
 import { Boton, Campo, Card, Estado, Input, MensajeError, Modal, Nota, Renglon, Tabla, Titulo, Select } from '../components/ui'
-import { usePlantillas } from '../lib/catalogos'
+import { useEmpresas, usePlantillas } from '../lib/catalogos'
+import { CambiarEmpresaVenta, useRenovarVenta } from '../components/EmpresaVenta'
 import { PagoModal } from '../components/Pago'
 import { EmitirComprobante } from '../components/EmitirComprobante'
 import { AnularModal, type TablaAnulable } from '../components/Anular'
@@ -21,7 +22,6 @@ type Anulacion = { tabla: TablaAnulable; id: string; titulo: string; onListo?: (
 export default function VentaDetalle() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const qc = useQueryClient()
   const [pagar, setPagar] = useState<Cuota | null>(null)
   const [emitir, setEmitir] = useState(false)
   const [anular, setAnular] = useState<Anulacion | null>(null)
@@ -49,10 +49,9 @@ export default function VentaDetalle() {
     queryFn: async () => ok(await supabase.from('v_autodetraccion').select('comprobante_id, estado, autodetraccion_constancia')
       .eq('cliente_id', venta.data!.cliente_id!)),
   })
-  const renovar = useMutation({
-    mutationFn: async () => ok(await supabase.rpc('renovar_venta', { p_venta: id })) as string,
-    onSuccess: (nueva) => { qc.invalidateQueries(); navigate(`/ventas/${nueva}`) },
-  })
+  const renovar = useRenovarVenta((nueva) => navigate(`/ventas/${nueva}`))   // R-51, R-40
+  const { data: empresas } = useEmpresas()
+  const [cambiarEmpresa, setCambiarEmpresa] = useState(false)
 
   const v = venta.data
   if (!v) return <MensajeError error={venta.error} />
@@ -63,19 +62,24 @@ export default function VentaDetalle() {
     <>
       <div className="mb-1 text-xs text-t3"><Link to="/ventas" className="hover:underline">Ventas</Link> / {v.codigo}</div>
       <Titulo accion={<div className="flex flex-wrap gap-2">
-        {puedeAgregar('venta') && v.modalidad === 'mensual' && v.fecha_fin && <Boton onClick={() => renovar.mutate()} disabled={renovar.isPending}>Renovar ciclo</Boton>}
+        {puedeAgregar('venta') && v.modalidad === 'mensual' && v.fecha_fin && <Boton onClick={() => renovar.renovar(v.id!)} disabled={renovar.pendiente}>Renovar ciclo</Boton>}
         {puedeAgregar('comprobante') && porFacturar.length > 0 && <Boton onClick={() => setEmitir(true)}>Emitir comprobante</Boton>}
         {puedeEditar('venta') && <Boton variante="peligro" onClick={() => setAnular({ tabla: 'venta', id: v.id!, titulo: 'Anular venta', onListo: () => navigate('/ventas') })}>Anular</Boton>}
       </div>}>
         {v.marca ?? v.cliente} · {v.servicio}
       </Titulo>
       <MensajeError error={renovar.error} />
+      {renovar.modal}
+      {cambiarEmpresa && <CambiarEmpresaVenta venta={v.id!} actual={v.empresa_id ?? null} onCerrar={() => setCambiarEmpresa(false)} />}
       <EnSheet que="La venta, sus cuotas, comprobantes y pagos" plural />
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card titulo="Venta">
           <dl className="grid grid-cols-2 gap-x-3 gap-y-2 p-4 text-sm">
             {([
+              ['Empresa', <>{empresas?.find((e) => e.id === v.empresa_id)?.nombre ?? <span className="text-t3">Sin empresa</span>}
+                {puedeEditar('venta') && <button className="ml-2 text-xs text-accent hover:underline" onClick={() => setCambiarEmpresa(true)}>
+                  {v.empresa_id ? 'Cambiar' : 'Asignar'}</button>}</>],
               ['Cliente', v.cliente], ['Categoría', `${v.categoria} · ${v.linea}`],
               ['Modalidad', v.modalidad], ['Naturaleza', v.naturaleza === 'terceros' ? 'Terceros (no es venta)' : 'Propio'],
               ['Fecha de contrato', fecha(v.fecha_contrato)], [v.modalidad === 'proyecto' ? 'Entrega' : 'Fin de ciclo', fecha(v.fecha_fin)],

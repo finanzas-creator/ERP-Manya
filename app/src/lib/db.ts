@@ -156,6 +156,7 @@ export type Database = {
       app_rol: { Args: Record<string, unknown>; Returns: unknown }
       aprobar_documento_recibido: { Args: Record<string, unknown>; Returns: unknown }
       bloquear_mes_cerrado: { Args: Record<string, unknown>; Returns: unknown }
+      cambiar_empresa_venta: { Args: Record<string, unknown>; Returns: unknown }
       cfg: { Args: Record<string, unknown>; Returns: unknown }
       chk_anular_cuota: { Args: Record<string, unknown>; Returns: unknown }
       chk_anular_venta: { Args: Record<string, unknown>; Returns: unknown }
@@ -168,6 +169,7 @@ export type Database = {
       comprobante_vigente: { Args: Record<string, unknown>; Returns: unknown }
       consultar_ruc: { Args: Record<string, unknown>; Returns: unknown }
       copiar_costos_mes: { Args: Record<string, unknown>; Returns: unknown }
+      cuota_empresa_de_su_venta: { Args: Record<string, unknown>; Returns: unknown }
       detraccion_sugerida: { Args: Record<string, unknown>; Returns: unknown }
       edita_facturado_libre: { Args: Record<string, unknown>; Returns: unknown }
       emitir_comprobante: { Args: Record<string, unknown>; Returns: unknown }

@@ -21,7 +21,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
 
   const cuotas = useQuery({
     queryKey: ['por-facturar', clienteId],
-    queryFn: async () => ok(await supabase.from('v_cuota').select('id, orden, concepto, servicio, marca, monto_neto, total, moneda, fecha_contrato')
+    queryFn: async () => ok(await supabase.from('v_cuota').select('id, venta_id, orden, concepto, servicio, marca, monto_neto, total, moneda, fecha_contrato')
       .eq('cliente_id', clienteId).is('comprobante_id', null).eq('pagada', false).order('fecha_contrato').order('venta_id').order('orden')),
   })
 
@@ -40,6 +40,14 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   }, [elegidas, tipo, emision])
 
   const sel = cuotas.data?.filter((c) => elegidas.includes(c.id!)) ?? []
+  // R-40: la venta lleva su empresa; el comprobante se emite por esa misma (viene ya elegida)
+  const ventasSel = [...new Set(sel.map((c) => c.venta_id!))].sort()
+  const empresasVenta = useQuery({
+    queryKey: ['empresa-ventas', ventasSel], enabled: ventasSel.length > 0,
+    queryFn: async () => ok(await supabase.from('venta').select('empresa_id').in('id', ventasSel)),
+  })
+  const deVentas = [...new Set((empresasVenta.data ?? []).map((v) => v.empresa_id).filter((e): e is number => e != null))]
+  useEffect(() => { if (deVentas.length === 1 && empresa !== deVentas[0]) setEmpresa(deVentas[0]) }, [deVentas.join()]) // eslint-disable-line react-hooks/exhaustive-deps
   const moneda = sel[0]?.moneda ?? 'USD'
   const total = sel.reduce((s, c) => s + (c.total ?? 0), 0)
 
@@ -56,8 +64,9 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   return (
     <Modal titulo="Emitir comprobante" onCerrar={onCerrar}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Campo label="Empresa emisora">
-          <Select value={empresa} onChange={(e) => setEmpresa(Number(e.target.value))}>
+        <Campo label="Empresa emisora" ayuda={deVentas.length > 1 ? 'Ojo: elegiste cuotas de ventas de empresas distintas; emite un comprobante por empresa'
+            : deVentas.length === 1 ? 'La de la venta (R-40)' : undefined}>
+          <Select value={empresa} onChange={(e) => setEmpresa(Number(e.target.value))} disabled={deVentas.length === 1}>
             <option value="">Seleccionar…</option>
             {empresas?.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
           </Select>

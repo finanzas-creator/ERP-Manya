@@ -15,6 +15,6 @@ begin
   exception when others then fallo := sqlerrm like 'R-40%';
   end;
   assert fallo, 'R-40 una venta sin equipo ni partner se rechaza';
-  v := registrar_venta(cli, srv, '2026-12-01', 100, pl, p_equipo := eq, p_partner := pa, p_pct_comision := 0);
+  v := registrar_venta(cli, srv, '2026-12-01', 100, pl, p_equipo := eq, p_partner := pa, p_pct_comision := 0, p_empresa := 1::smallint);
   assert exists (select 1 from venta where id = v and pct_comision = 0), 'R-40 con equipo y partner y comisión 0 se registra';
 end $$;
