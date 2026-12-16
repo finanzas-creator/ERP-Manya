@@ -250,15 +250,23 @@ function SaldosBancos() {
   const suma = (f: (b: Fila<'v_banco_saldo'>) => boolean) => enVista(data.filter(f).reduce((t, b) => t + (b.saldo_usd ?? 0), 0), 'USD')
   const empresas = [...new Map(data.map((b) => [b.empresa_id, b.empresa])).entries()]
   const al = data.map((b) => b.actualizado_en).filter(Boolean).sort().at(-1)
+  const monto = (b: Fila<'v_banco_saldo'>) => `${b.aproximado ? '≈ US$' : 'S/'} ${Math.round(b.saldo ?? 0).toLocaleString('es-PE')}`
+  // detracciones y pauta: cada empresa por separado, con su saldo en su moneda (como en "Disponible")
+  const porEmpresa = (f: (b: Fila<'v_banco_saldo'>) => boolean, nota: string) => (
+    <>{empresas.filter(([id]) => data.some((b) => b.empresa_id === id && f(b))).map(([id, nombre]) => (
+      <div key={id}>{nombre}: {data.filter((b) => b.empresa_id === id && f(b)).map((b) => `${b.nombre} ${monto(b)}`).join(' · ')}
+        {' '}<span className="text-t3">({fmt(suma((b) => b.empresa_id === id && f(b)))})</span></div>))}
+      <div className="text-t3">{nota}</div></>)
   return (
     <Card titulo="Saldos en bancos · según Xero" className="mt-4">
       <div className="grid gap-4 p-4 md:grid-cols-4">
         {empresas.map(([id, nombre]) => (
           <Mirada key={id} color="var(--series-1)" titulo={`Disponible · ${nombre}`} valor={fmt(suma((b) => b.empresa_id === id && !!b.disponible))}
-            texto={data.filter((b) => b.empresa_id === id && b.disponible).map((b) => `${b.nombre}: ${b.aproximado ? '≈ US$' : 'S/'} ${Math.round(b.saldo ?? 0).toLocaleString('es-PE')}`).join(' · ')} />))}
+            texto={data.filter((b) => b.empresa_id === id && b.disponible).map((b) => `${b.nombre}: ${monto(b)}`).join(' · ')} />))}
         <Mirada color="var(--text-2)" titulo="Detracciones (BN)" valor={fmt(suma((b) => b.uso === 'detracciones'))}
-          texto="solo para pagar impuestos" />
-        <Mirada color="var(--text-2)" titulo="Cuenta de pauta" valor={fmt(suma((b) => b.uso === 'pauta'))} texto="exclusiva para pagar pauta" />
+          texto={porEmpresa((b) => b.uso === 'detracciones', 'solo para pagar impuestos')} />
+        <Mirada color="var(--text-2)" titulo="Cuenta de pauta" valor={fmt(suma((b) => b.uso === 'pauta'))}
+          texto={porEmpresa((b) => b.uso === 'pauta', 'exclusiva para pagar pauta')} />
       </div>
       <Nota>Saldo en Xero al {al ? new Date(al).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}: es tan actual como lo conciliado en Xero (R-76). Xero informa en soles; las cuentas en dólares se ven aproximadas (≈) con el TC del mes.</Nota>
     </Card>
