@@ -16,6 +16,7 @@ import { EnSheet } from '../components/EnSheet'
 import { MontoDoble, PorMoneda } from '../lib/moneda'
 import { useRol } from '../lib/sesion'
 import { EmitirComprobante } from '../components/EmitirComprobante'
+import { EstadoNubefact } from '../components/EstadoNubefact'
 
 type Comprobante = Fila<'v_facturacion'>
 const TIPOS: Record<string, string> = { factura: 'Factura', boleta: 'Boleta', recibo_honorarios: 'Recibo por honorarios', comanda: 'Comanda' }
@@ -206,6 +207,7 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
         <Renglon label="Emisor" valor={<span className="text-right">{c.empresa}<br /><span className="text-xs text-t3">RUC {c.empresa_ruc ?? '—'}</span></span>} />
         <Renglon label="Cliente" valor={<Link to={`/clientes/${c.cliente_id}`} className="text-right text-accent hover:underline">{c.cliente}</Link>} />
         <Renglon label="Emitido a" valor={<EmitidoA comprobante={c} />} />
+        <EstadoNubefact comprobanteId={id} puedeVerificar={puedeEditar('comprobante')} />
         <Renglon label="Emisión" valor={fecha(c.fecha_emision)} />
         <Renglon label="Vence" valor={fecha(c.vencimiento ?? c.fecha_limite)} />
         <Renglon label="Neto" valor={dinero(c.neto, c.moneda)} />

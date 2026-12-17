@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEmpresas } from '../lib/catalogos'
-import { ok, supabase } from '../lib/supabase'
+import { DEV_AUTH, ok, supabase } from '../lib/supabase'
 import { subirArchivo } from '../lib/archivos'
 import { RazonSocialModal } from './RazonSocialModal'
 import { BuscarRuc } from './BuscarRuc'
@@ -43,11 +43,19 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   // R-39: series de la empresa elegida; se propone el siguiente número de la primera
   const series = useQuery({
     queryKey: ['series', empresa, tipo], enabled: !!empresa && tipo !== 'comanda',
-    queryFn: async () => ok(await supabase.from('v_serie_comprobante').select('serie, siguiente')
+    queryFn: async () => ok(await supabase.from('v_serie_comprobante').select('serie, siguiente, electronica')
       .eq('empresa_id', Number(empresa)).eq('tipo', tipo as 'factura').eq('activo', true).order('serie')),
   })
   // el siguiente número de cada serie es solo una sugerencia (en gris): el número real lo escribe o acepta el usuario
-  const sugeridos = series.data?.map((x) => x.siguiente!).filter(Boolean) ?? []
+  const sugeridos = series.data?.filter((x) => !x.electronica).map((x) => x.siguiente!).filter(Boolean) ?? []
+  // R-86: con una serie electrónica se emite por Nubefact: número asignado, fecha de hoy, PDF y XML oficiales
+  const electronicas = series.data?.filter((x) => x.electronica) ?? []
+  const [manual, setManual] = useState(false)
+  const [serieElec, setSerieElec] = useState('')
+  const porNubefact = electronicas.length > 0 && !manual && (tipo === 'factura' || tipo === 'boleta')
+  const elec = electronicas.find((x) => x.serie === serieElec) ?? electronicas[0]
+  const [descripciones, setDescripciones] = useState<Record<string, string>>({})
+  const [resultado, setResultado] = useState<{ serie_numero: string; enlace?: string; aceptada_por_sunat?: boolean; sunat?: string | null; pdf?: boolean } | null>(null)
 
   useEffect(() => {   // detracción sugerida por la regla R-22; editable
     if (!elegidas.length) { setDetraccion(null); return }
@@ -77,20 +85,39 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const emitir = useMutation({
     mutationFn: async () => {
       if (!empresa) throw new Error('Elige la empresa emisora')
-      if (tipo !== 'comanda' && !serie.trim()) throw new Error('Escribe la serie y número del comprobante (o usa el sugerido)')
+      if (tipo !== 'comanda' && !porNubefact && !serie.trim()) throw new Error('Escribe la serie y número del comprobante (o usa el sugerido)')
       if (tipo !== 'comanda' && razones.data?.length && !razon) throw new Error('Elige la razón social a la que se emite (R-24)')
       for (const c of sel) {
         const m = aFacturar(c)
         if (!(m > 0)) throw new Error(`Escribe un monto mayor que cero para "${c.concepto}"`)
         if (m > (c.monto_neto ?? 0) + 0.005) throw new Error(`"${c.concepto}": no se puede facturar más que la cuota (R-85)`)
       }
+      const montosEnviar = elegidas.map((qid) => { const c = sel.find((x) => x.id === qid); const m = c ? aFacturar(c) : null
+        return c && m != null && Math.abs(m - (c.monto_neto ?? 0)) > 0.005 ? m : null })
+      if (porNubefact) {   // R-86
+        if (DEV_AUTH) throw new Error('En el entorno local no hay conexión con Nubefact.')
+        if (!razon) throw new Error('Elige la razón social a la que se emite (R-24)')
+        const { data, error } = await supabase.functions.invoke('nubefact', { body: {
+          accion: 'emitir', empresa: Number(empresa), tipo, serie: elec!.serie, cuotas: elegidas, montos: montosEnviar,
+          descripciones: elegidas.map((qid) => descripciones[qid]?.trim() || null), fecha_limite: limite || null,
+          pct_detraccion: detraccion, razon_social: razon } })
+        if (error) {
+          const r = (error as { context?: Response }).context
+          const j = r && typeof r.json === 'function' ? await r.json().catch(() => null) : null
+          throw new Error(j?.error ?? 'No se pudo conectar con Nubefact. Revisa tu conexión e intenta de nuevo.')
+        }
+        qc.invalidateQueries()
+        if (data?.pendiente) throw new Error(`${data.serie_numero} quedó pendiente: Nubefact no respondió (${data.error}). En Facturación, ábrelo y usa "Verificar en Nubefact"; no lo emitas de nuevo.`)
+        if (!data?.emitido) throw new Error(`Nubefact no lo emitió: ${data?.error ?? 'sin detalle'}. El comprobante quedó anulado y las cuotas siguen por facturar; corrige y vuelve a emitir.`)
+        setResultado(data)
+        return
+      }
       const id = ok(await supabase.rpc('emitir_comprobante_montos', {
         p_empresa: Number(empresa), p_tipo: tipo as 'factura', p_serie_numero: serie, p_fecha_emision: emision,
         p_cuotas: elegidas, p_fecha_limite: limite || undefined, p_pct_detraccion: detraccion ?? undefined,
         p_razon_social: razon || undefined,
         // vacío o igual a la cuota = toda la cuota; menor = se divide y el saldo queda por facturar (R-85)
-        p_montos: elegidas.map((qid) => { const c = sel.find((x) => x.id === qid); const m = c ? aFacturar(c) : null
-          return c && m != null && Math.abs(m - (c.monto_neto ?? 0)) > 0.005 ? m : null }) as unknown as number[],
+        p_montos: montosEnviar as unknown as number[],
       })) as string
       // R-74: con su PDF, el comprobante se adjunta solo a su factura en Xero
       if (pdf || xml) {
@@ -107,8 +134,21 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
         }
       }
     },
-    onSuccess: () => { qc.invalidateQueries(); onCerrar() },
+    onSuccess: () => { qc.invalidateQueries(); if (!porNubefact) onCerrar() },
   })
+
+  if (resultado) return (
+    <Modal titulo="Comprobante emitido" onCerrar={onCerrar}>
+      <div className="flex flex-col gap-2 text-sm">
+        <div className="text-lg font-semibold">{resultado.serie_numero}</div>
+        <div className={resultado.aceptada_por_sunat ? 'text-good' : 'text-warning'}>
+          {resultado.aceptada_por_sunat ? 'Aceptado por SUNAT' : 'Emitido en Nubefact; SUNAT aún no confirma'}{resultado.sunat ? ` · ${resultado.sunat}` : ''}</div>
+        <div className="text-t2">{resultado.pdf ? 'PDF y XML guardados; el PDF se adjunta solo en Xero.' : 'No se pudo guardar el PDF; ábrelo desde el enlace.'}</div>
+        {resultado.enlace && <a className="text-accent hover:underline" href={`${resultado.enlace}.pdf`} target="_blank" rel="noopener">Ver el PDF en Nubefact</a>}
+      </div>
+      <div className="mt-4 flex justify-end"><Boton variante="primario" onClick={onCerrar}>Listo</Boton></div>
+    </Modal>
+  )
 
   return (
     <Modal titulo="Emitir comprobante" onCerrar={onCerrar}>
@@ -146,11 +186,19 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
             }} /></div>
           <button type="button" className="mt-1 text-xs text-accent hover:underline" onClick={() => setNuevaRazon(true)}>+ Agregar razón social con otro documento (DNI, extranjero…)</button>
         </div>}
-        {tipo !== 'comanda' && <Campo label="Serie-número" ayuda={sugeridos.length
+        {porNubefact ? <Campo label="Serie-número" ayuda={<>Lo asigna el sistema al emitir por Nubefact (R-86) ·{' '}
+            <button type="button" className="text-accent hover:underline" onClick={() => setManual(true)}>emitido por fuera de Nubefact</button></>}>
+          {electronicas.length > 1
+            ? <Select value={elec?.serie ?? ''} onChange={(e) => setSerieElec(e.target.value)}>
+                {electronicas.map((x) => <option key={x.serie} value={x.serie!}>{x.siguiente}</option>)}</Select>
+            : <Input value={elec?.siguiente ?? ''} disabled />}
+        </Campo>
+        : tipo !== 'comanda' && <Campo label="Serie-número" ayuda={<>{sugeridos.length
             ? <>Sugerido: {sugeridos.map((x) => <button key={x} type="button" className="mr-2 text-accent hover:underline" onClick={() => setSerie(x)}>usar {x}</button>)}</>
-            : 'Tal como salió en el comprobante'}>
+            : 'Tal como salió en el comprobante'}{manual && <> · <button type="button" className="text-accent hover:underline" onClick={() => setManual(false)}>emitir por Nubefact</button></>}</>}>
           <Input placeholder={sugeridos[0] ?? 'E001-1234'} value={serie} onChange={(e) => setSerie(e.target.value)} /></Campo>}
-        <Campo label="Fecha de emisión"><Input type="date" value={emision} onChange={(e) => setEmision(e.target.value)} /></Campo>
+        <Campo label="Fecha de emisión" ayuda={porNubefact ? 'Por Nubefact se emite con la fecha de hoy' : undefined}>
+          <Input type="date" value={porNubefact ? hoyISO() : emision} onChange={(e) => setEmision(e.target.value)} disabled={porNubefact} /></Campo>
         <Campo label="Vence (según cliente)"><Input type="date" value={limite} onChange={(e) => setLimite(e.target.value)} /></Campo>
         <Campo label="% detracción" ayuda="Sugerido por la regla R-22">
           <Input type="number" step="0.01" value={detraccion == null ? '' : detraccion * 100}
@@ -179,6 +227,11 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
                   <span className="text-warning">queda {dinero((c.monto_neto ?? 0) - aFacturar(c), c.moneda)} por facturar</span>}
                 {aFacturar(c) > (c.monto_neto ?? 0) + 0.005 && <span className="text-critical">más que la cuota</span>}
               </div>}
+              {elegida && porNubefact && <div className="mt-1.5 pl-6">
+                <Input className="w-full py-1" placeholder={`Descripción en la factura (por defecto: ${c.servicio} - detalle de la venta)`}
+                  aria-label={`Descripción en la factura de ${c.concepto}`} maxLength={250}
+                  value={descripciones[c.id!] ?? ''} onChange={(e) => setDescripciones({ ...descripciones, [c.id!]: e.target.value })} />
+              </div>}
             </div>
           )
         })}
@@ -187,7 +240,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
         <span className="text-t2">Total del comprobante</span>
         <span className="num font-semibold">{dinero(total, moneda)}{detraccion ? <span className="ml-2 font-normal text-t3">detracción {pct(detraccion)} = {dinero(total * detraccion, moneda)}</span> : null}</span>
       </div>
-      {tipo !== 'comanda' && <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {tipo !== 'comanda' && !porNubefact && <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Campo label="PDF del comprobante" ayuda="Se adjunta solo a la factura en Xero (R-74)">
           <input type="file" accept="application/pdf" className="text-sm" onChange={(e) => setPdf(e.target.files?.[0] ?? null)} />
         </Campo>
@@ -198,7 +251,8 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
       <div className="mt-3"><MensajeError error={emitir.error} /></div>
       <div className="mt-4 flex justify-end gap-2">
         <Boton onClick={onCerrar}>Cancelar</Boton>
-        <Boton variante="primario" disabled={!elegidas.length || emitir.isPending} onClick={() => emitir.mutate()}>Emitir</Boton>
+        <Boton variante="primario" disabled={!elegidas.length || emitir.isPending} onClick={() => emitir.mutate()}>
+          {emitir.isPending && porNubefact ? 'Emitiendo en Nubefact…' : porNubefact ? 'Emitir en Nubefact' : 'Emitir'}</Boton>
       </div>
       {nuevaRazon && <RazonSocialModal clienteId={clienteId} razon={null} onCerrar={() => setNuevaRazon(false)} onGuardada={setRazon} />}
     </Modal>

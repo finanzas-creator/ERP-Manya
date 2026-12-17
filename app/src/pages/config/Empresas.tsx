@@ -59,15 +59,17 @@ function EmpresaFiscal({ empresa }: { empresa: Empresa }) {
 
 function Series({ empresaId }: { empresaId: number }) {
   const qc = useQueryClient()
-  const [nueva, setNueva] = useState({ tipo: 'factura', serie: '' })
+  const [nueva, setNueva] = useState({ tipo: 'factura', serie: '', electronica: false, inicio: '1' })
   const { puedeAgregar, puedeEditar } = useOrigenSheet()   // R-71: las series vienen del sheet
   const { data } = useQuery({ queryKey: ['series-empresa', empresaId], queryFn: async () => ok(await supabase.from('v_serie_comprobante').select('*').eq('empresa_id', empresaId).order('tipo').order('serie')) })
   const agregar = useMutation({
-    mutationFn: async () => ok(await supabase.from('serie_comprobante').insert({ empresa_id: empresaId, tipo: nueva.tipo as 'factura', serie: nueva.serie.trim().toUpperCase() })),
-    onSuccess: () => { qc.invalidateQueries(); setNueva({ ...nueva, serie: '' }) },
+    mutationFn: async () => ok(await supabase.from('serie_comprobante').insert({ empresa_id: empresaId, tipo: nueva.tipo as 'factura', serie: nueva.serie.trim().toUpperCase(),
+      electronica: nueva.electronica, inicio: Math.max(1, Number(nueva.inicio) || 1) })),   // R-86
+    onSuccess: () => { qc.invalidateQueries(); setNueva({ ...nueva, serie: '', inicio: '1' }) },
   })
   const activar = useMutation({
-    mutationFn: async (s: { id: number; activo: boolean }) => ok(await supabase.from('serie_comprobante').update({ activo: s.activo }).eq('id', s.id)),
+    mutationFn: async (s: { id: number; activo?: boolean; electronica?: boolean }) => ok(await supabase.from('serie_comprobante').update(
+      s.activo !== undefined ? { activo: s.activo } : { electronica: s.electronica }).eq('id', s.id)),
     onSuccess: () => qc.invalidateQueries(),
   })
   return (
@@ -78,16 +80,25 @@ function Series({ empresaId }: { empresaId: number }) {
           { titulo: 'Tipo', celda: (s) => TIPOS[s.tipo!] },
           { titulo: 'Serie', celda: (s) => <span className={s.activo ? '' : 'text-t3 line-through'}>{s.serie}</span> },
           { titulo: 'Siguiente', celda: (s) => <span className="num text-t2">{s.siguiente}</span> },
+          { titulo: 'Nubefact', celda: (s) => puedeEditar('serie_comprobante')
+              ? <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!s.electronica}
+                  onChange={(e) => activar.mutate({ id: s.id!, electronica: e.target.checked })} />Electrónica</label>
+              : s.electronica ? <span className="text-xs">Electrónica</span> : null },
           { titulo: '', celda: (s) => puedeEditar('serie_comprobante') && <button className="text-xs text-accent hover:underline" onClick={() => activar.mutate({ id: s.id!, activo: !s.activo })}>{s.activo ? 'Desactivar' : 'Activar'}</button> },
         ]} />
       </div>
-      {puedeAgregar('serie_comprobante') && <div className="mt-2 flex gap-2">
+      {puedeAgregar('serie_comprobante') && <div className="mt-2 flex flex-wrap items-center gap-2">
         <Select value={nueva.tipo} onChange={(e) => setNueva({ ...nueva, tipo: e.target.value })} aria-label="Tipo de comprobante">
           {Object.entries(TIPOS).filter(([k]) => k !== 'comanda').map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
         <Input className="w-24" placeholder="F001" maxLength={4} value={nueva.serie} onChange={(e) => setNueva({ ...nueva, serie: e.target.value })} aria-label="Serie" />
+        <label className="flex items-center gap-1 text-xs whitespace-nowrap"><input type="checkbox" checked={nueva.electronica}
+          onChange={(e) => setNueva({ ...nueva, electronica: e.target.checked })} />Nubefact</label>
+        {nueva.electronica && <Input className="w-24" type="number" min="1" value={nueva.inicio} onChange={(e) => setNueva({ ...nueva, inicio: e.target.value })}
+          aria-label="Empieza en" title="Primer número de la serie" />}
         <Boton disabled={nueva.serie.trim().length !== 4 || agregar.isPending} onClick={() => agregar.mutate()}>Agregar</Boton>
       </div>}
+      {puedeAgregar('serie_comprobante') && <p className="mt-1 text-xs text-t3">Marca "Nubefact" en las series que se emiten electrónicamente (R-86) e indica en qué número empieza.</p>}
       <MensajeError error={agregar.error} />
     </div>
   )

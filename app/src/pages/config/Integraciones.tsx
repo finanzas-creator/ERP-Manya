@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DEV_AUTH, ok, supabase } from '../../lib/supabase'
 import { Boton, Card, Estado, MensajeError, Nota, Tabla } from '../../components/ui'
+import { useEmpresas } from '../../lib/catalogos'
 
 type Conexion = { organizacion: string; conectado_en: string; conectado_por: string | null; renovado_en: string | null
   estado: 'activa' | 'caida'; caida_en: string | null; caida_error: string | null; empresas: number[] }
@@ -151,6 +152,7 @@ export default function Integraciones() {
         <Nota>El saldo es el de Xero ({cuando(bancos.data?.find((b) => b.actualizado_en)?.actualizado_en ?? null)}): es tan actual como lo conciliado en Xero. Se actualiza cada hora. Solo las cuentas marcadas se ven en el sistema; operativas y caja suman como disponible. Xero informa todo en soles: el saldo en soles es el exacto; el de las cuentas en dólares se muestra aproximado (≈) con el TC del mes del sistema.</Nota>
         <MensajeError error={actualizar.error ?? elegir.error} />
       </Card>}
+      <Nubefact />
       <Card titulo="Sheet espejo" className="lg:col-span-2">
         <Tabla compacta filas={espejo.data ?? []} clave={(e) => String(e.id)} vacio="Aún no hay escrituras en el sheet"
           columnas={[
@@ -176,5 +178,43 @@ export default function Integraciones() {
         <Nota>Cada cobro va a Xero como un solo pago de su factura por la operación completa (aunque en el sistema se reparta entre sus servicios), y cada pago a proveedor como pago de su bill, en el banco de Xero de su cuenta (columna "Cuenta del sistema" arriba). Xero solo acepta pagos de documentos aprobados: mientras estén en borrador, esperan.</Nota>
       </Card>}
     </div>
+  )
+}
+
+/** R-86: Nubefact por empresa. La ruta y el token viven en los secretos del servidor (NUBEFACT_RUTA_<RUC> y
+ *  NUBEFACT_TOKEN_<RUC>); aquí solo se prueba que funcionen, sin emitir nada. */
+function Nubefact() {
+  const { data: empresas } = useEmpresas()
+  const [res, setRes] = useState<Record<number, { conectado: boolean; mensaje: string } | 'probando'>>({})
+  const probar = async (empresa: number) => {
+    setRes((r) => ({ ...r, [empresa]: 'probando' }))
+    const { data, error } = await supabase.functions.invoke('nubefact', { body: { accion: 'probar', empresa } })
+    let d = data as { conectado: boolean; mensaje: string } | null
+    if (error) {
+      const r = (error as { context?: Response }).context
+      const j = r && typeof r.json === 'function' ? await r.json().catch(() => null) : null
+      d = { conectado: false, mensaje: j?.error ?? 'No se pudo conectar.' }
+    }
+    setRes((r) => ({ ...r, [empresa]: d ?? { conectado: false, mensaje: 'Sin respuesta' } }))
+  }
+  return (
+    <Card titulo="Nubefact (facturación electrónica)" className="lg:col-span-2">
+      <div className="flex flex-col gap-3 p-4 text-sm">
+        <p className="text-t2">Cada empresa usa su cuenta de Nubefact. La ruta y el token se guardan en Supabase → Edge Functions → Secrets
+          como <code>NUBEFACT_RUTA_&lt;RUC&gt;</code> y <code>NUBEFACT_TOKEN_&lt;RUC&gt;</code>. Las series que se emiten por Nubefact se marcan en Empresas.</p>
+        {empresas?.map((e) => {
+          const r = res[e.id]
+          return (
+            <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2">
+              <div><div className="font-medium">{e.nombre}</div><div className="text-xs text-t3">RUC {e.ruc}</div></div>
+              <div className="flex items-center gap-3">
+                {r && r !== 'probando' && <span className={`text-xs ${r.conectado ? 'text-good' : 'text-critical'}`}>{r.mensaje}</span>}
+                <Boton onClick={() => probar(e.id)} disabled={r === 'probando'}>{r === 'probando' ? 'Probando…' : 'Probar conexión'}</Boton>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </Card>
   )
 }
