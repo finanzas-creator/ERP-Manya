@@ -102,3 +102,33 @@ begin
   assert r ->> 'serie_numero' = 'F001-6', 'R-86 un rechazado no consume número';
 end $$;
 reset role;
+
+-- R-87: errores humanos al registrar un comprobante ya emitido en SUNAT
+do $$
+declare t t_n; q uuid; fallo boolean; c uuid;
+begin
+  select * into t from t_n;
+  insert into cuota (venta_id, orden, concepto, monto_neto) values (t.v1, 9, 'Extra R-87', 10) returning id into q;
+  update venta set monto_neto = monto_neto + 10 where id = t.v1;
+  fallo := false;
+  begin
+    perform emitir_comprobante_montos(2::smallint, 'factura', 'F001-77', '2026-12-01', array[q], null, p_razon_social => t.rs);
+  exception when others then fallo := sqlerrm like 'R-87%serie de Nubefact%';
+  end;
+  assert fallo, 'R-87 un comprobante de SUNAT no usa la serie de Nubefact';
+  fallo := false;
+  begin
+    perform emitir_comprobante_montos(2::smallint, 'factura', 'E0014424', '2026-12-01', array[q], null, p_razon_social => t.rs);
+  exception when others then fallo := sqlerrm like 'R-87%SERIE-NÚMERO%';
+  end;
+  assert fallo, 'R-87 número sin la forma SERIE-NÚMERO';
+  fallo := false;
+  begin
+    perform emitir_comprobante_montos(2::smallint, 'factura', 'E001-9001', (now() at time zone 'America/Lima')::date + 3,
+                                      array[q], null, p_razon_social => t.rs);
+  exception when others then fallo := sqlerrm like 'R-87%futura%';
+  end;
+  assert fallo, 'R-87 fecha de emisión futura';
+  c := emitir_comprobante_montos(2::smallint, 'factura', ' e001-09001 ', '2026-12-01', array[q], null, p_razon_social => t.rs);
+  assert (select serie_numero from comprobante where id = c) = 'E001-9001', 'R-87 número normalizado';
+end $$;

@@ -8,6 +8,8 @@ import { BuscarRuc } from './BuscarRuc'
 import { dinero, fecha, hoyISO, pct } from '../lib/formato'
 import { Boton, Campo, Input, MensajeError, Modal, Select } from './ui'
 
+const TIPO_TXT: Record<string, string> = { factura: 'Factura', boleta: 'Boleta', recibo_honorarios: 'Recibo por honorarios', comanda: 'Comanda' }
+
 /** Emitir un comprobante agrupando cuotas por facturar del mismo cliente (R-20, R-21, R-22). */
 export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   { clienteId: string; preseleccion: string[]; onCerrar: () => void }) {
@@ -20,6 +22,10 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const [limite, setLimite] = useState('')
   const [elegidas, setElegidas] = useState<string[]>(preseleccion)
   const [detraccion, setDetraccion] = useState<number | null>(null)
+  const [detraccionSugerida, setDetraccionSugerida] = useState<number | null>(null)
+  // R-87: confirmar que NO fue emitida en SUNAT al elegir Nubefact, y revisar el resumen antes de emitir
+  const [confirmarOrigen, setConfirmarOrigen] = useState(false)
+  const [revisar, setRevisar] = useState(false)
   const [pdf, setPdf] = useState<File | null>(null)
   // R-24: razón social a la que se emite (la que se imprime y la que va a Xero como contacto)
   const [razon, setRazon] = useState('')
@@ -63,7 +69,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   useEffect(() => {   // detracción sugerida por la regla R-22; editable
     if (!elegidas.length) { setDetraccion(null); return }
     supabase.rpc('detraccion_sugerida', { p_tipo: tipo, p_cuotas: elegidas, p_fecha: emision })
-      .then((r) => setDetraccion(Number(r.data ?? 0)))
+      .then((r) => { setDetraccion(Number(r.data ?? 0)); setDetraccionSugerida(Number(r.data ?? 0)) })
   }, [elegidas, tipo, emision])
 
   const sel = cuotas.data?.filter((c) => elegidas.includes(c.id!)) ?? []
@@ -84,6 +90,26 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const totalDe = (c: { id: string | null; monto_neto: number | null; total: number | null }) =>
     c.monto_neto ? (c.total ?? 0) * aFacturar(c) / c.monto_neto : 0
   const total = sel.reduce((s, c) => s + totalDe(c), 0)
+  // R-87 (e): avisos que no bloquean
+  const normal = serie.trim().toUpperCase().replace(/\s/g, '').replace(/^([A-Z0-9]{4})-0*(\d+)$/, '$1-$2')
+  const formaOk = /^[A-Z0-9]{4}-[1-9]\d{0,7}$/.test(normal)
+  const deSerie = series.data?.find((x) => !x.electronica && normal.startsWith(`${x.serie}-`))
+  const avisos: string[] = []
+  if (!porNubefact && tipo !== 'comanda' && serie.trim()) {
+    if (!formaOk) avisos.push('El número debe tener la forma SERIE-NÚMERO, por ejemplo E001-4424.')
+    else if (series.data?.some((x) => x.electronica && normal.startsWith(`${x.serie}-`)))
+      avisos.push(`${normal.split('-')[0]} es la serie de Nubefact: un comprobante ya emitido en SUNAT no puede usarla.`)
+    else if (deSerie && normal !== deSerie.siguiente) {
+      const n = Number(normal.split('-')[1]); const esperado = Number(deSerie.siguiente!.split('-')[1])
+      avisos.push(n < esperado
+        ? `${normal} es anterior al último registrado (el siguiente es ${deSerie.siguiente}): ¿es una factura del portal que faltaba cargar?`
+        : `El siguiente esperado de la serie es ${deSerie.siguiente}: revisa que ${normal} sea correcto.`)
+    }
+    if (emision > hoyISO()) avisos.push('La fecha de emisión no puede ser futura.')
+    else if (emision < new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)) avisos.push('La fecha de emisión tiene más de 30 días: revisa que sea correcta.')
+  }
+  if (detraccion != null && detraccionSugerida != null && Math.abs(detraccion - detraccionSugerida) > 0.0001)
+    avisos.push(`El % de detracción (${pct(detraccion)}) es distinto del sugerido por la regla (${pct(detraccionSugerida)}).`)
 
   const emitir = useMutation({
     mutationFn: async () => {
@@ -97,6 +123,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
       }
       const montosEnviar = elegidas.map((qid) => { const c = sel.find((x) => x.id === qid); const m = c ? aFacturar(c) : null
         return c && m != null && Math.abs(m - (c.monto_neto ?? 0)) > 0.005 ? m : null })
+      if (porNubefact && !revisar) { setRevisar(true); return }   // R-87: primero el resumen
       if (porNubefact) {   // R-86
         if (DEV_AUTH) throw new Error('En el entorno local no hay conexión con Nubefact.')
         if (!razon) throw new Error('Elige la razón social a la que se emite (R-24)')
@@ -138,6 +165,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
       }
     },
     onSuccess: () => { qc.invalidateQueries(); if (!porNubefact) onCerrar() },
+    onError: () => setRevisar(false),
   })
 
   if (resultado) return (
@@ -192,11 +220,15 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
         {conNubefact && <div className="sm:col-span-2">
           <div className="mb-1 text-xs font-medium text-t2">¿Cómo se emite?</div>
           <div className="flex flex-col gap-1 rounded-lg border border-line p-2 text-sm sm:flex-row sm:gap-4">
-            <label className="flex items-center gap-2"><input type="radio" name="origen" checked={origen === 'sunat'} onChange={() => setOrigen('sunat')} />
+            <label className="flex items-center gap-2"><input type="radio" name="origen" checked={origen === 'sunat'} onChange={() => { setOrigen('sunat'); setRevisar(false) }} />
               Ya emitida en SUNAT <span className="text-xs text-t3">(solo registrar)</span></label>
-            <label className="flex items-center gap-2"><input type="radio" name="origen" checked={origen === 'nubefact'} onChange={() => setOrigen('nubefact')} />
+            <label className="flex items-center gap-2"><input type="radio" name="origen" checked={origen === 'nubefact'}
+              onChange={() => setConfirmarOrigen(true)} />
               Emitir ahora en Nubefact</label>
           </div>
+          <p className="mt-1 text-xs text-t3">{origen === 'sunat'
+            ? 'Esta factura ya fue emitida en el portal de SUNAT: el sistema solo la registra con su número y su PDF.'
+            : 'Se emitirá una factura NUEVA ante SUNAT por Nubefact, con el número que asigne el sistema.'}</p>
         </div>}
         {porNubefact ? <Campo label="Serie-número" ayuda="Lo asigna el sistema al emitir por Nubefact (R-86)">
           {electronicas.length > 1
@@ -259,12 +291,31 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
           <input type="file" accept=".xml,text/xml,application/xml" className="text-sm" onChange={(e) => setXml(e.target.files?.[0] ?? null)} />
         </Campo>
       </div>}
+      {avisos.length > 0 && <ul className="mt-3 flex flex-col gap-1 rounded-lg bg-warning-bg px-3 py-2 text-xs text-warning">
+        {avisos.map((a) => <li key={a}>⚠ {a}</li>)}</ul>}
+      {revisar && porNubefact && <div className="mt-3 rounded-lg border-2 border-accent px-3 py-2 text-sm">
+        <div className="font-semibold">Vas a emitir ante SUNAT (no se puede deshacer desde aquí):</div>
+        <div className="mt-1 text-t2">{TIPO_TXT[tipo]} <b>{elec?.siguiente}</b> de {empresas?.find((e) => e.id === empresa)?.nombre}</div>
+        <div className="text-t2">A: <b>{razones.data?.find((r) => r.id === razon)?.nombre ?? '— elige la razón social —'}</b>
+          {razones.data?.find((r) => r.id === razon)?.numero ? ` · RUC ${razones.data?.find((r) => r.id === razon)?.numero}` : ''}</div>
+        <div className="text-t2">Total: <b>{dinero(total, moneda)}</b>{detraccion ? ` · detracción ${pct(detraccion)}` : ''}{limite ? ` · vence ${fecha(limite)}` : ' · al contado'}</div>
+        <div className="mt-1 text-xs text-t3">Revisa los datos y confirma con el botón de abajo.</div>
+      </div>}
       <div className="mt-3"><MensajeError error={emitir.error} /></div>
       <div className="mt-4 flex justify-end gap-2">
         <Boton onClick={onCerrar}>Cancelar</Boton>
         <Boton variante="primario" disabled={!elegidas.length || emitir.isPending} onClick={() => emitir.mutate()}>
-          {emitir.isPending && porNubefact ? 'Emitiendo en Nubefact…' : porNubefact ? 'Emitir en Nubefact' : 'Emitir'}</Boton>
+          {emitir.isPending && porNubefact ? 'Emitiendo en Nubefact…' : porNubefact ? (revisar ? 'Confirmar y emitir en Nubefact' : 'Emitir en Nubefact') : 'Registrar comprobante'}</Boton>
       </div>
+      {confirmarOrigen && <Modal titulo="¿Emitir en Nubefact?" onCerrar={() => setConfirmarOrigen(false)}>
+        <p className="text-sm"><b>¿Seguro que esta factura NO fue emitida en SUNAT?</b></p>
+        <p className="mt-2 text-sm text-t2">Si ya la emitiste en el portal de SUNAT, elige "Ya emitida en SUNAT" para solo registrarla.
+          Emitir en Nubefact crea una factura nueva ante SUNAT: si ya existía, el cliente quedaría con dos facturas por lo mismo.</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Boton onClick={() => setConfirmarOrigen(false)}>No, ya está emitida en SUNAT</Boton>
+          <Boton variante="primario" onClick={() => { setOrigen('nubefact'); setConfirmarOrigen(false) }}>Sí, emitirla en Nubefact</Boton>
+        </div>
+      </Modal>}
       {nuevaRazon && <RazonSocialModal clienteId={clienteId} razon={null} onCerrar={() => setNuevaRazon(false)} onGuardada={setRazon} />}
     </Modal>
   )

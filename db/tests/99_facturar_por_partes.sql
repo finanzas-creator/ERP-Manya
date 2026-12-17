@@ -29,10 +29,10 @@ begin
   assert (select estado_plan from v_venta where id = v) = 'cuadra', 'R-85 el plan sigue sumando el contrato';
 
   -- segunda por 1000, tercera por el resto: el concepto no se repite "(saldo) (saldo)"
-  perform emitir_comprobante_montos(1::smallint, 'factura', 'F001-853', '2026-12-17', array[q2], array[1000]);
+  perform emitir_comprobante_montos(1::smallint, 'factura', 'F001-853', '2026-12-16', array[q2], array[1000]);
   assert (select count(*) from cuota where venta_id = v and concepto = '100% al inicio (saldo)' and comprobante_id is null) = 1,
     'R-85 nuevo saldo con el mismo concepto';
-  perform emitir_comprobante_montos(1::smallint, 'factura', 'F001-854', '2026-12-18',
+  perform emitir_comprobante_montos(1::smallint, 'factura', 'F001-854', '2026-12-16',
     array[(select id from cuota where venta_id = v and comprobante_id is null)], array[null::numeric]);
   assert (select sum(monto_neto) from cuota where venta_id = v and comprobante_id is not null) = 3517, 'R-85 tres facturas suman el contrato';
 
@@ -40,7 +40,7 @@ begin
   insert into cuota (venta_id, orden, concepto, monto_neto) values (v, 9, 'Extra', 500);
   fallo := false;
   begin
-    perform emitir_comprobante_montos(1::smallint, 'factura', 'F001-855', '2026-12-18',
+    perform emitir_comprobante_montos(1::smallint, 'factura', 'F001-855', '2026-12-16',
       array[(select id from cuota where venta_id = v and concepto = 'Extra')], array[null::numeric]);
   exception when others then fallo := sqlerrm like 'R-85%supera%';
   end;
