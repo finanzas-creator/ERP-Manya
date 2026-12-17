@@ -50,9 +50,12 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const sugeridos = series.data?.filter((x) => !x.electronica).map((x) => x.siguiente!).filter(Boolean) ?? []
   // R-86: con una serie electrónica se emite por Nubefact: número asignado, fecha de hoy, PDF y XML oficiales
   const electronicas = series.data?.filter((x) => x.electronica) ?? []
-  const [manual, setManual] = useState(false)
+  // Mientras se terminan de registrar las facturas emitidas en el portal de SUNAT, se elige cómo se emitió (R-86);
+  // por defecto: ya emitida en SUNAT (solo se registra)
+  const [origen, setOrigen] = useState<'sunat' | 'nubefact'>('sunat')
   const [serieElec, setSerieElec] = useState('')
-  const porNubefact = electronicas.length > 0 && !manual && (tipo === 'factura' || tipo === 'boleta')
+  const conNubefact = electronicas.length > 0 && (tipo === 'factura' || tipo === 'boleta')
+  const porNubefact = conNubefact && origen === 'nubefact'
   const elec = electronicas.find((x) => x.serie === serieElec) ?? electronicas[0]
   const [descripciones, setDescripciones] = useState<Record<string, string>>({})
   const [resultado, setResultado] = useState<{ serie_numero: string; enlace?: string; aceptada_por_sunat?: boolean; sunat?: string | null; pdf?: boolean } | null>(null)
@@ -186,8 +189,16 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
             }} /></div>
           <button type="button" className="mt-1 text-xs text-accent hover:underline" onClick={() => setNuevaRazon(true)}>+ Agregar razón social con otro documento (DNI, extranjero…)</button>
         </div>}
-        {porNubefact ? <Campo label="Serie-número" ayuda={<>Lo asigna el sistema al emitir por Nubefact (R-86) ·{' '}
-            <button type="button" className="text-accent hover:underline" onClick={() => setManual(true)}>emitido por fuera de Nubefact</button></>}>
+        {conNubefact && <div className="sm:col-span-2">
+          <div className="mb-1 text-xs font-medium text-t2">¿Cómo se emite?</div>
+          <div className="flex flex-col gap-1 rounded-lg border border-line p-2 text-sm sm:flex-row sm:gap-4">
+            <label className="flex items-center gap-2"><input type="radio" name="origen" checked={origen === 'sunat'} onChange={() => setOrigen('sunat')} />
+              Ya emitida en SUNAT <span className="text-xs text-t3">(solo registrar)</span></label>
+            <label className="flex items-center gap-2"><input type="radio" name="origen" checked={origen === 'nubefact'} onChange={() => setOrigen('nubefact')} />
+              Emitir ahora en Nubefact</label>
+          </div>
+        </div>}
+        {porNubefact ? <Campo label="Serie-número" ayuda="Lo asigna el sistema al emitir por Nubefact (R-86)">
           {electronicas.length > 1
             ? <Select value={elec?.serie ?? ''} onChange={(e) => setSerieElec(e.target.value)}>
                 {electronicas.map((x) => <option key={x.serie} value={x.serie!}>{x.siguiente}</option>)}</Select>
@@ -195,7 +206,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
         </Campo>
         : tipo !== 'comanda' && <Campo label="Serie-número" ayuda={<>{sugeridos.length
             ? <>Sugerido: {sugeridos.map((x) => <button key={x} type="button" className="mr-2 text-accent hover:underline" onClick={() => setSerie(x)}>usar {x}</button>)}</>
-            : 'Tal como salió en el comprobante'}{manual && <> · <button type="button" className="text-accent hover:underline" onClick={() => setManual(false)}>emitir por Nubefact</button></>}</>}>
+            : 'Tal como salió en el comprobante'}</>}>
           <Input placeholder={sugeridos[0] ?? 'E001-1234'} value={serie} onChange={(e) => setSerie(e.target.value)} /></Campo>}
         <Campo label="Fecha de emisión" ayuda={porNubefact ? 'Por Nubefact se emite con la fecha de hoy' : undefined}>
           <Input type="date" value={porNubefact ? hoyISO() : emision} onChange={(e) => setEmision(e.target.value)} disabled={porNubefact} /></Campo>
