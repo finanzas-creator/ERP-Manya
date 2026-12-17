@@ -81,3 +81,8 @@ prueba y la vista previa fue validada por el dueño de producto.
 - ⬜ **Cobrar varias facturas con un depósito:** hoy se registra factura por factura con el mismo N° de operación (cada factura se reparte entre sus servicios, R-32, y a Xero va un pago por factura). Propuesta: un solo formulario que elija las facturas y reparta el depósito.
 - ⬜ **Confirmar Caja chica** (pedido del 14/12): hoy es solo para pagos y compras, de las dos empresas (migración 056). El dueño de producto la confirma después (recordatorio programado).
 - **Decisiones de la auditoría del 14/12 (dueño de producto):** 1) ✅ **Autodetracciones:** el aviso empieza con el corte (copia: 14/12/2026; original: paso del corte). 2) ⬜ **Grupo Norte V-008707 (Pauta):** contrato USD 15,905 y sus líneas facturadas suman USD 17,403.50: lo corrigen en el sheet. 3) ⬜ **39 ventas sin plan de pagos** (oct 6, nov 6, dic 27): crear su plan al corte (06-corte §2). 4) ⬜ **Catálogo:** "Paid Media" está en la categoría "Producción audiovisual" y la línea "Proformace" debe decir "Performance". 5) ✅ **Morosos:** una deuda de hasta USD 13 se tolera (R-37, migración 062). 6) ⬜ Planilla de diciembre parcial: 9 personas de noviembre aún sin registrar en diciembre; el GP del mes en curso es provisional.
+
+## Nubefact — segunda etapa (R-86)
+- Notas de crédito y débito electrónicas. Series (Templates y Manya Media): nota de crédito de factura **FC01**, nota de débito de factura **FD01**, nota de crédito de boleta **BC01**, nota de débito de boleta **BD01**.
+- Anulación en SUNAT (comunicación de baja) al anular en el sistema un comprobante electrónico.
+- Comprobantes con IGV 0% (exportación / no domiciliados).
