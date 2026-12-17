@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useClientes, useConfig, useEmpresas, useEquipos, useMarcas, usePersonas, usePlantillas, useServicios } from '../lib/catalogos'
@@ -43,6 +43,15 @@ function Formulario() {
   const igvDefecto = cliente?.no_domiciliado ? 0 : (config?.igv_pct ?? 0.18)
 
   const av = useAvisos([f])   // R-88
+  // R-88: si se escribió algo, recargar o cerrar la pestaña pregunta antes de perderlo
+  const [inicial] = useState(f)
+  const tocado = JSON.stringify(f) !== JSON.stringify(inicial)
+  useEffect(() => {
+    if (!tocado) return
+    const aviso = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', aviso)
+    return () => window.removeEventListener('beforeunload', aviso)
+  }, [tocado])
   const guardar = useMutation({
     mutationFn: async () => {
       // R-88: avisos (duplicado, monto fuera de lo habitual, moneda, fecha) antes de crear nada
@@ -146,7 +155,7 @@ function Formulario() {
           <ListaAvisos avisos={av.avisos} />
           <MensajeError error={guardar.error} />
           <div className="mt-2 flex justify-end gap-2">
-            <Boton onClick={() => navigate(-1)}>Cancelar</Boton>
+            <Boton onClick={() => { if (!tocado || window.confirm('Tienes datos sin guardar. ¿Salir y descartarlos?')) navigate(-1) }}>Cancelar</Boton>
             <Boton variante="primario" disabled={guardar.isPending} onClick={() => guardar.mutate()}>{av.texto('Registrar venta')}</Boton>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { ESTADOS, type Tono } from '../lib/estados'
 import { esAnio, hoyISO, MESES, mesActual, moverPeriodo, TODO } from '../lib/formato'
 import { Icono } from './iconos'
@@ -281,16 +281,34 @@ export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => {
 }
 CONTROLES.push(Input, Select)
 
+/** Ventana. Si se escribió algo en sus campos, cerrarla con la X, con Escape o tocando fuera pregunta antes de
+ *  descartar (R-88); los botones del formulario (Guardar, Cancelar) cierran directo. También avisa al recargar. */
 export function Modal({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: ReactNode }) {
-  useCerrarConEscape(onCerrar)
+  const [tocado, setTocado] = useState(false)
+  const [preguntando, setPreguntando] = useState(false)
+  const cerrar = () => { if (tocado) setPreguntando(true); else onCerrar() }
+  useCerrarConEscape(() => (preguntando ? setPreguntando(false) : cerrar()))
+  useEffect(() => {
+    if (!tocado) return
+    const aviso = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', aviso)
+    return () => window.removeEventListener('beforeunload', aviso)
+  }, [tocado])
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center" onClick={onCerrar}>
-      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-line bg-s1 shadow-xl"
-        onClick={(e) => e.stopPropagation()} role="dialog" aria-label={titulo}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center" onClick={cerrar}>
+      <div className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-line bg-s1 shadow-xl"
+        onClick={(e) => e.stopPropagation()} onInput={() => setTocado(true)} role="dialog" aria-label={titulo}>
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="text-sm font-semibold">{titulo}</h2>
-          <Boton variante="fantasma" onClick={onCerrar} aria-label="Cerrar"><Icono nombre="cerrar" /></Boton>
+          <Boton variante="fantasma" onClick={cerrar} aria-label="Cerrar"><Icono nombre="cerrar" /></Boton>
         </header>
+        {preguntando && <div className="sticky top-0 z-10 border-b border-warning bg-warning-bg px-4 py-3 text-sm" role="alertdialog">
+          <div className="font-medium text-warning">Tienes datos sin guardar. ¿Cerrar y descartarlos?</div>
+          <div className="mt-2 flex justify-end gap-2">
+            <Boton onClick={() => setPreguntando(false)} autoFocus>Seguir editando</Boton>
+            <Boton variante="peligro" onClick={onCerrar}>Descartar y cerrar</Boton>
+          </div>
+        </div>}
         <div className="p-4">{children}</div>
       </div>
     </div>
