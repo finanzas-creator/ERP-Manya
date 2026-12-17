@@ -11,6 +11,7 @@ import { Icono } from '../components/iconos'
 import type { Fila } from '../lib/db'
 import { useOrigenSheet } from '../lib/origen'
 import { EnSheet } from '../components/EnSheet'
+import { ListaAvisos, useAvisos } from '../components/Avisos'
 
 type Pestana = 'planilla' | 'herramientas' | 'comisiones'
 type Persona = Fila<'v_planilla_usd'>
@@ -184,10 +185,14 @@ function PlanillaModal({ mes, fila, sugerencias, onCerrar, onAnular }:
     subArea: fila?.sub_area_id ? String(fila.sub_area_id) : '', moneda: fila?.moneda ?? 'PEN', costo: fila?.costo_total != null ? String(fila.costo_total) : '',
   })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const av = useAvisos([f])   // R-88
   const guardar = useMutation({
     mutationFn: async () => {
       const costo = Number(f.costo)
       if (!(costo > 0)) throw new Error('El costo debe ser mayor que cero')
+      // R-88: la misma persona dos veces en el mes con el mismo tipo de recibo (planilla + RH sí es válido)
+      if (f.persona && f.persona !== 'nueva' && av.detener(ok(await supabase.rpc('avisos_planilla', { p_periodo: mes, p_persona: Number(f.persona),
+        p_tipo_recibo: f.tipoRecibo.trim(), p_excluir: fila?.id ?? undefined })) as string[])) return 'avisos'
       let persona = Number(f.persona)
       if (f.persona === 'nueva') {
         if (!f.personaNueva.trim()) throw new Error('Escribe el nombre de la persona')
@@ -200,7 +205,7 @@ function PlanillaModal({ mes, fila, sugerencias, onCerrar, onAnular }:
       if (fila) ok(await supabase.from('planilla').update(datos).eq('id', fila.id!))
       else ok(await supabase.from('planilla').insert({ ...datos, periodo: mes }))
     },
-    onSuccess: () => { qc.invalidateQueries(); onCerrar() },
+    onSuccess: (r) => { if (r === 'avisos') return; qc.invalidateQueries(); onCerrar() },
   })
 
   return (
@@ -234,12 +239,13 @@ function PlanillaModal({ mes, fila, sugerencias, onCerrar, onAnular }:
       <Sugerencias id="cargos" valores={sugerencias.map((p) => p.cargo)} />
       <Sugerencias id="recibos" valores={sugerencias.map((p) => p.tipo_recibo)} />
       <Sugerencias id="formas" valores={sugerencias.map((p) => p.forma_pago)} />
+      <ListaAvisos avisos={av.avisos} />
       <div className="mt-3"><MensajeError error={guardar.error} /></div>
       <div className="mt-4 flex items-center justify-between gap-2">
         <div>{fila && <Boton variante="peligro" onClick={() => onAnular(fila)}>Anular</Boton>}</div>
         <div className="flex gap-2">
           <Boton onClick={onCerrar}>Cancelar</Boton>
-          <Boton variante="primario" disabled={guardar.isPending} onClick={() => guardar.mutate()}>Guardar</Boton>
+          <Boton variante="primario" disabled={guardar.isPending} onClick={() => guardar.mutate()}>{av.texto('Guardar')}</Boton>
         </div>
       </div>
     </Modal>

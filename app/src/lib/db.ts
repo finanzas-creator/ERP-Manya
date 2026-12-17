@@ -155,6 +155,9 @@ export type Database = {
       anular_operacion: { Args: Record<string, unknown>; Returns: unknown }
       app_rol: { Args: Record<string, unknown>; Returns: unknown }
       aprobar_documento_recibido: { Args: Record<string, unknown>; Returns: unknown }
+      avisos_cobro: { Args: Record<string, unknown>; Returns: unknown }
+      avisos_planilla: { Args: Record<string, unknown>; Returns: unknown }
+      avisos_venta: { Args: Record<string, unknown>; Returns: unknown }
       bloquear_mes_cerrado: { Args: Record<string, unknown>; Returns: unknown }
       cambiar_empresa_venta: { Args: Record<string, unknown>; Returns: unknown }
       cfg: { Args: Record<string, unknown>; Returns: unknown }
@@ -200,6 +203,7 @@ export type Database = {
       kpi_ventas_categoria_mes: { Args: Record<string, unknown>; Returns: unknown }
       kpi_ventas_cliente_mes: { Args: Record<string, unknown>; Returns: unknown }
       listar_usuarios: { Args: Record<string, unknown>; Returns: unknown }
+      normalizar_serie_numero: { Args: Record<string, unknown>; Returns: unknown }
       nubefact_fecha: { Args: Record<string, unknown>; Returns: unknown }
       nubefact_num: { Args: Record<string, unknown>; Returns: unknown }
       nubefact_preparar: { Args: Record<string, unknown>; Returns: unknown }
@@ -213,6 +217,7 @@ export type Database = {
       r70_sin_cierre_con_sheet: { Args: Record<string, unknown>; Returns: unknown }
       r71_solo_en_sheet: { Args: Record<string, unknown>; Returns: unknown }
       r72_encolar: { Args: Record<string, unknown>; Returns: unknown }
+      r88_fecha_no_futura: { Args: Record<string, unknown>; Returns: unknown }
       registrar_auditoria: { Args: Record<string, unknown>; Returns: unknown }
       registrar_devolucion: { Args: Record<string, unknown>; Returns: unknown }
       registrar_pago_comprobante: { Args: Record<string, unknown>; Returns: unknown }

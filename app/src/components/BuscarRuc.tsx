@@ -45,6 +45,9 @@ export function BuscarRuc({ existentes, onExistente, onNuevo, textoNuevo = 'Agre
           <div className={`text-xs ${sunat.data.estado === 'ACTIVO' && sunat.data.condicion === 'HABIDO' ? 'text-good' : 'text-critical'}`}>
             {sunat.data.estado} · {sunat.data.condicion}</div>
           {sunat.data.direccion && <div className="text-xs text-t3">{sunat.data.direccion}</div>}
+          {/* R-88: un RUC que no está ACTIVO y HABIDO no sustenta crédito fiscal */}
+          {!(sunat.data.estado === 'ACTIVO' && sunat.data.condicion === 'HABIDO') && <div className="mt-1 text-xs text-critical">
+            ⚠ SUNAT no lo reporta ACTIVO y HABIDO: revisa antes de usarlo (sus facturas podrían no dar crédito fiscal).</div>}
         </div>
         <Boton variante="primario" disabled={agregar.isPending} onClick={() => agregar.mutate(sunat.data!)}>{textoNuevo}</Boton>
       </div>}

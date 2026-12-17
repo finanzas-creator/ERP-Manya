@@ -336,9 +336,11 @@ function PagoProveedor({ doc, onCerrar }: { doc: Doc; onCerrar: () => void }) {
 function AnularDocumento({ id, pago, onCerrar }: { id: string; pago?: string; onCerrar: () => void }) {
   const qc = useQueryClient()
   const [motivo, setMotivo] = useState('')
+  const [confirmacion, setConfirmacion] = useState('')   // R-88: escribir ANULAR
   const anular = useMutation({
     mutationFn: async () => {
       if (!motivo.trim()) throw new Error('Escribe el motivo')
+      if (confirmacion.trim().toUpperCase() !== 'ANULAR') throw new Error('Para confirmar, escribe ANULAR')
       const datos = { anulado_en: new Date().toISOString(), anulado_motivo: motivo.trim() }
       // R-81: nada se borra; un pago anulado también se elimina en Xero (R-78)
       ok(pago ? await supabase.from('pago_recibido').update(datos).eq('id', pago)
@@ -350,10 +352,11 @@ function AnularDocumento({ id, pago, onCerrar }: { id: string; pago?: string; on
     <Modal titulo={pago ? 'Anular pago' : 'Anular comprobante recibido'} onCerrar={onCerrar}>
       <div className="p-4"><Campo label="Motivo"><Input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
         <p className="mt-2 text-xs text-t3">{pago ? 'Nada se borra: el pago queda anulado con su motivo y, si ya estaba en Xero, allí se elimina.'
-          : 'Nada se borra: queda anulado con su motivo. Si tiene pagos, primero se anulan los pagos.'}</p></div>
+          : 'Nada se borra: queda anulado con su motivo y, si ya estaba en Xero, allí se anula. Si tiene pagos, primero se anulan los pagos.'}</p>
+        <div className="mt-3"><Campo label="Para confirmar, escribe ANULAR"><Input value={confirmacion} onChange={(e) => setConfirmacion(e.target.value)} autoComplete="off" /></Campo></div></div>
       <div className="border-t border-line p-4"><MensajeError error={anular.error} />
         <div className="mt-2 flex justify-end gap-2"><Boton onClick={onCerrar}>Cancelar</Boton>
-          <Boton variante="primario" disabled={anular.isPending} onClick={() => anular.mutate()}>Anular</Boton></div></div>
+          <Boton variante="peligro" disabled={anular.isPending || !motivo.trim() || confirmacion.trim().toUpperCase() !== 'ANULAR'} onClick={() => anular.mutate()}>Anular</Boton></div></div>
     </Modal>
   )
 }

@@ -7,6 +7,7 @@ import { hoyISO } from '../lib/formato'
 import { Boton, Campo, Card, Input, MensajeError, Select, Titulo } from '../components/ui'
 import { EnSheet } from '../components/EnSheet'
 import { useOrigenSheet } from '../lib/origen'
+import { ListaAvisos, useAvisos } from '../components/Avisos'
 
 // R-71: mientras el sheet sea la fuente, las ventas se registran allá.
 export default function NuevaVenta() {
@@ -41,8 +42,12 @@ function Formulario() {
   // R-12: IGV por defecto según el cliente; se muestra y puede cambiarse
   const igvDefecto = cliente?.no_domiciliado ? 0 : (config?.igv_pct ?? 0.18)
 
+  const av = useAvisos([f])   // R-88
   const guardar = useMutation({
     mutationFn: async () => {
+      // R-88: avisos (duplicado, monto fuera de lo habitual, moneda, fecha) antes de crear nada
+      if (f.cliente && f.cliente !== '__nuevo' && f.servicio && Number(f.monto) > 0 && av.detener(ok(await supabase.rpc('avisos_venta', {
+        p_cliente: f.cliente, p_servicio: Number(f.servicio), p_fecha: f.fecha, p_monto: Number(f.monto), p_moneda: f.moneda as 'USD' })) as string[])) return 'avisos'
       let clienteId = f.cliente
       if (clienteId === '__nuevo') {
         if (!f.clienteNuevo.trim()) throw new Error('Escribe la razón social del cliente nuevo')
@@ -61,7 +66,7 @@ function Formulario() {
         p_modalidad: modalidad ?? null, p_empresa: Number(f.empresa),
       })) as string
     },
-    onSuccess: (id) => { qc.invalidateQueries(); navigate(`/ventas/${id}`) },
+    onSuccess: (id) => { if (id === 'avisos') return; qc.invalidateQueries(); navigate(`/ventas/${id}`) },
   })
 
   return (
@@ -138,10 +143,11 @@ function Formulario() {
           </div>
         </div>
         <div className="border-t border-line p-4">
+          <ListaAvisos avisos={av.avisos} />
           <MensajeError error={guardar.error} />
           <div className="mt-2 flex justify-end gap-2">
             <Boton onClick={() => navigate(-1)}>Cancelar</Boton>
-            <Boton variante="primario" disabled={guardar.isPending} onClick={() => guardar.mutate()}>Registrar venta</Boton>
+            <Boton variante="primario" disabled={guardar.isPending} onClick={() => guardar.mutate()}>{av.texto('Registrar venta')}</Boton>
           </div>
         </div>
       </Card>

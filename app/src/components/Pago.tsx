@@ -5,6 +5,7 @@ import { ok, supabase } from '../lib/supabase'
 import { subirArchivo } from '../lib/archivos'
 import { dinero, hoyISO } from '../lib/formato'
 import { Boton, Campo, Input, MensajeError, Modal, Select } from './ui'
+import { ListaAvisos, useAvisos } from './Avisos'
 
 type Objetivo =
   | { tipo: 'cuota'; id: string; saldo: number; moneda: string; descripcion: string; empresaId?: number | null }
@@ -39,11 +40,14 @@ export function PagoModal({ objetivo, onCerrar }: { objetivo: Objetivo; onCerrar
     setMonto(enCuenta.toFixed(2))
   }, [cuenta, tc, objetivo.saldo, objetivo.moneda])
 
+  const av = useAvisos([fecha, cuentaId, tc, monto, operacion])   // R-88
   const guardar = useMutation({
     mutationFn: async () => {
       const m = Number(monto)
       if (!cuenta || !(m > 0)) throw new Error('Completa cuenta y monto')
       const tcPago = cuenta.moneda === 'USD' ? 1 : tc
+      if (av.detener(ok(await supabase.rpc('avisos_cobro', { p_tipo: objetivo.tipo, p_id: objetivo.id, p_fecha: fecha, p_monto: m,
+        p_cuenta: cuenta.id, p_tc: tc, p_operacion: operacion })) as string[])) return 'avisos'
       // R-43: la constancia del depósito (va a la factura en Xero, R-78)
       const ruta = constancia ? await subirArchivo('constancias', `cobros/${objetivo.id}`, constancia) : null
       if (objetivo.tipo === 'cuota') {
@@ -55,7 +59,7 @@ export function PagoModal({ objetivo, onCerrar }: { objetivo: Objetivo; onCerrar
           p_constancia: ruta }))
       }
     },
-    onSuccess: () => { qc.invalidateQueries(); onCerrar() },
+    onSuccess: (r) => { if (r === 'avisos') return; qc.invalidateQueries(); onCerrar() },
   })
 
   return (
@@ -87,10 +91,11 @@ export function PagoModal({ objetivo, onCerrar }: { objetivo: Objetivo; onCerrar
           <input type="file" accept="application/pdf,image/*" onChange={(e) => setConstancia(e.target.files?.[0] ?? null)} /></Campo></div>
       </div>
       {objetivo.tipo === 'comprobante' && <p className="mt-3 text-xs text-t3">El monto se reparte entre las cuotas del comprobante según su saldo (R-32).</p>}
+      <ListaAvisos avisos={av.avisos} />
       <div className="mt-4"><MensajeError error={guardar.error} /></div>
       <div className="mt-4 flex justify-end gap-2">
         <Boton onClick={onCerrar}>Cancelar</Boton>
-        <Boton variante="primario" disabled={guardar.isPending} onClick={() => guardar.mutate()}>Registrar pago</Boton>
+        <Boton variante="primario" disabled={guardar.isPending} onClick={() => guardar.mutate()}>{av.texto('Registrar pago')}</Boton>
       </div>
     </Modal>
   )
