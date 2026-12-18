@@ -50,7 +50,7 @@ como *(config)* se cambian en Configuración, no en el código.
 
 ## Comisiones
 - **R-40** Toda venta nueva lleva **empresa** (Templates o Manya Media, R-39), **equipo** y **partner comercial** (como cada contrato del sheet); el % de comisión del partner se guarda en la venta (por defecto, el del servicio contratado) y **puede ser 0%**. La empresa se exige desde el 16/12/2026: las ventas anteriores quedan como vinieron (sin empresa, equipo o partner si así estaban) y no se deduce nada. Una **renovación** hereda la empresa de su venta; si esa venta no tenía, se elige al renovar. Los comprobantes de una venta con empresa se emiten **por esa misma empresa** (al emitir viene ya elegida); para cambiarla, Administrador o Tesorería la corrigen en la venta mientras no tenga comprobantes vigentes de la otra empresa.
-- **R-41** Comisión de una cuota = neto USD de la cuota × %. Se **gana** en el mes en que su comprobante queda pagado al 100%, incluida la detracción.
+- **R-41** Comisión de una cuota = **base** × % del partner. **Base** = neto USD de la cuota (sin IGV) **menos su parte del costo de terceros** de la venta (costos directos de proveedor: servicio tercerizado o herramienta comprada para esa venta; no la planilla ni las herramientas propias), repartido en proporción al neto de cada cuota; nunca negativa. La pauta de terceros no comisiona (su % es 0). Se **gana** en el mes en que su comprobante queda pagado al 100%, incluida la detracción.
 - **R-42** Las comisiones pagadas se registran por persona y mes. Pendiente = ganado − pagado.
 
 ## Renovaciones
