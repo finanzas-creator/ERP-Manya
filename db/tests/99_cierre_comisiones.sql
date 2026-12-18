@@ -82,9 +82,9 @@ declare plan jsonb; a jsonb; v_id uuid; v_nuevo uuid;
 begin
   delete from fila_sheet; delete from sheet_destino; delete from sheet_pendiente;
   insert into sheet_destino values ('Contratos', 'hoja-x', 11, 2, 2), ('Plan de facturacion', 'hoja-x', 12, 2, 2),
-                                   ('Pagos de facturas', 'hoja-x', 13, 2, 2), ('Comision de venta', 'hoja-x', 14, 10, 10);
+                                   ('Pagos de facturas', 'hoja-x', 13, 2, 2), ('Comisiones de venta', 'hoja-y', 14, 10, 10);
   select id into v_id from comision_pago where periodo = '2026-02-01' and cerrado_en is not null;
-  insert into fila_sheet (tabla, registro_id, hoja, fila) values ('comision_pago', v_id, 'Comision de venta', 7);
+  insert into fila_sheet (tabla, registro_id, hoja, fila) values ('comision_pago', v_id, 'Comisiones de venta', 7);
   select id into v_nuevo from comision_pago where periodo = '2026-03-01' and cerrado_en is not null;
   perform sheet_encolar('comision_pago', v_id);
   perform sheet_encolar('comision_pago', v_nuevo);
@@ -94,6 +94,14 @@ begin
      and a -> 'esperado' ->> 'B' = serial_sheet('2026-02-01')::text and not a -> 'esperado' ? 'A',
     format('R-91 reescribe la fila existente en soles: %s', a);
   select x into a from jsonb_array_elements(plan -> 'asignaciones') x where x ->> 'id' = v_nuevo::text;
-  assert (a ->> 'nueva')::boolean and (a ->> 'fila')::int = 11 and (a -> 'esperado' ->> 'A')::int = 10,
+  assert (a ->> 'nueva')::boolean and (a ->> 'fila')::int = 11 and a -> 'esperado' ->> 'A' = '=A10+1',
     format('R-91 la fila nueva va al final con su correlativo: %s', a);
+  assert plan ->> 'spreadsheet_id' = 'hoja-y', 'R-91 la comisión va a su propio archivo';
+
+  -- un lote es de un solo archivo: con algo pendiente del sheet administrativo, la comisión espera su vuelta
+  perform sheet_encolar('venta', (select id from venta where anulado_en is null limit 1));
+  plan := sheet_planear();
+  assert plan ->> 'spreadsheet_id' = 'hoja-x'
+     and not exists (select 1 from jsonb_array_elements(plan -> 'asignaciones') x where x ->> 'tabla' = 'comision_pago'),
+    format('R-91 primero el sheet administrativo, solo: %s', plan -> 'asignaciones');
 end $$;
