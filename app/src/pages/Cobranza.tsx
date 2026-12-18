@@ -51,15 +51,45 @@ export default function Cobranza() {
   const filas = todos.filter((c) => (!tramo || c.tramo === tramo) && (!moneda || c.moneda === moneda) && (!t || `${c.cliente} ${c.serie}`.toLowerCase().includes(t)))
     .sort((a, b) => b.dias - a.dias)
   const porTramo = (k: string) => todos.filter((c) => c.tramo === k).reduce((s, c) => s + enVista(c.saldo, c.moneda), 0)
+  // Resumen para Gerencia: qué está pendiente y de quién depende (R-34, R-31, R-46)
+  const { verEn } = useVerEn()
+  const sinDec = (v: number) => new Intl.NumberFormat('es-PE', { style: 'currency', currency: verEn, maximumFractionDigits: 0 }).format(v)
+  const alBanco = (c: Comp) => enVista(Math.max(0, c.saldo - c.detraccion), c.moneda)
+  const vencidos = todos.filter((c) => c.dias > 0 && c.saldo - c.detraccion > 0.01)
+  const porVencer = todos.filter((c) => c.dias === 0 && c.saldo - c.detraccion > 0.01)
+  const conDetraccion = todos.filter((c) => c.detraccion > 0.01)
+  const autodet = useQuery({
+    queryKey: ['autodetracciones'],
+    queryFn: async () => ok(await supabase.from('v_autodetraccion').select('*').eq('estado', 'pendiente').order('fecha_pago_completo')),
+  })
+  const hoy = useQuery({ queryKey: ['kpi_hoy'], queryFn: async () => ok(await supabase.from('v_kpi_hoy').select('*').maybeSingle()) })
+  const detUsd = new Map<string, number>()
+  for (const c of todos) detUsd.set(c.cliente_id, (detUsd.get(c.cliente_id) ?? 0) + enVista(c.detraccion, c.moneda))
 
   return (
     <>
       <Titulo>Cobranza</Titulo>
       <EnSheet que="Cada pago recibido" />
+      <div className="mb-1 text-sm font-semibold">¿Qué está pendiente?</div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Kpi label="Vencido: el cliente ya debió pagar" tono="critical" valor={sinDec(vencidos.reduce((s, c) => s + alBanco(c), 0))}
+          detalle={`${new Set(vencidos.map((c) => c.cliente_id)).size} clientes · ${vencidos.length} facturas`} />
+        <Kpi label="Por vencer: aún en plazo" valor={sinDec(porVencer.reduce((s, c) => s + alBanco(c), 0))}
+          detalle={`${porVencer.length} facturas`} />
+        <Kpi label="Detracción que debe depositar el cliente (BN)" valor={sinDec(conDetraccion.reduce((s, c) => s + enVista(c.detraccion, c.moneda), 0))}
+          detalle={`${conDetraccion.length} facturas`} />
+        <Kpi label="Autodetracción que nos toca hacer" valor={sinDec((autodet.data ?? []).reduce((s, a) => s + enVista(a.detraccion ?? 0, a.moneda), 0))}
+          detalle={`${autodet.data?.length ?? 0} facturas pagadas al 100% sin detracción`} />
+        <Kpi label="Aún sin facturar (contratos firmados)" valor={sinDec(enVista(hoy.data?.cxc_por_facturar_usd ?? 0, 'USD'))}
+          detalle="se cobrará cuando se facture" />
+      </div>
+      <Nota>Vencido y por vencer es lo que el cliente debe depositar en la cuenta de la empresa (sin la detracción). La detracción la deposita
+        el cliente en el Banco de la Nación; si pagó el 100% a nuestra cuenta, la detracción la hacemos nosotros (autodetracción).</Nota>
+      <div className="mt-4 mb-1 text-sm font-semibold">Antigüedad de lo facturado por cobrar <span className="font-normal text-t3">· clic para filtrar</span></div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {TRAMOS.map((k) => (
           <button key={k} onClick={() => setTramo(tramo === k ? '' : k)} className={`text-left ${tramo === k ? 'ring-2 ring-accent rounded-xl' : ''}`}>
-            <Kpi label={ESTADOS[k].label} valor={fmt(porTramo(k))} tono={k === '61-90' || k === '>90' ? 'critical' : undefined} />
+            <Kpi label={ESTADOS[k].label} valor={sinDec(porTramo(k))} tono={k === '61-90' || k === '>90' ? 'critical' : undefined} />
           </button>
         ))}
       </div>
@@ -71,7 +101,7 @@ export default function Cobranza() {
         {vista === 'comprobante' && <Select value={moneda} onChange={(e) => setMoneda(e.target.value)} aria-label="Moneda">
           <option value="">Soles y dólares</option><option value="PEN">Solo en soles</option><option value="USD">Solo en dólares</option></Select>}
       </div>
-      {vista === 'cliente' ? <PorCliente texto={t} tramo={tramo} onGestion={(c) => setGestion(c)} /> : <Card titulo={`${filas.length} comprobantes · ${fmt(filas.reduce((s, c) => s + enVista(c.saldo, c.moneda), 0))}`}>
+      {vista === 'cliente' ? <PorCliente texto={t} tramo={tramo} detraccion={detUsd} onGestion={(c) => setGestion(c)} /> : <Card titulo={`${filas.length} comprobantes · ${fmt(filas.reduce((s, c) => s + enVista(c.saldo, c.moneda), 0))}`}>
         <Tabla filas={data ? filas : undefined} clave={(c) => c.comprobante_id} onFila={(c) => navigate(`/ventas/${c.venta_id}`)} vacio="No hay cartera pendiente" columnas={[
           { titulo: 'Comprobante', celda: (c) => <span className="whitespace-nowrap">{c.serie}</span> },
           { titulo: 'Cliente', celda: (c) => c.cliente },
@@ -96,14 +126,15 @@ export default function Cobranza() {
 }
 
 /** R-37: cartera por cliente, del que más debe al que menos. */
-function PorCliente({ texto, tramo, onGestion }: { texto: string; tramo: string; onGestion: (c: { cliente_id: string; cliente: string }) => void }) {
+function PorCliente({ texto, tramo, detraccion, onGestion }: { texto: string; tramo: string; detraccion: Map<string, number>
+  onGestion: (c: { cliente_id: string; cliente: string }) => void }) {
   const navigate = useNavigate()
   const { data } = useQuery({
     queryKey: ['cobranza_cliente'],
     queryFn: async () => ok(await supabase.from('v_cobranza_cliente').select('*').order('por_cobrar_usd', { ascending: false })),
   })
   const filas = data?.filter((c) => (!tramo || c.tramo === tramo) && (!texto || c.cliente!.toLowerCase().includes(texto)))
-  const { enVista, fmt } = useVerEn()   // R-08: los totales por cliente vienen en USD de la base
+  const { enVista, fmt, verEn } = useVerEn()   // R-08: los totales por cliente vienen en USD de la base
   const v = (x: number | null | undefined) => fmt(enVista(x ?? 0, 'USD'))
   return (
     <Card titulo={`${filas?.length ?? 0} clientes · ${v(filas?.reduce((s, c) => s + (c.por_cobrar_usd ?? 0), 0))}`}>
@@ -111,7 +142,8 @@ function PorCliente({ texto, tramo, onGestion }: { texto: string; tramo: string;
         { titulo: 'Cliente', celda: (c) => <><div className="font-medium">{c.cliente}</div>
           <div className="text-xs text-t3">{c.comprobantes} comprobante{c.comprobantes === 1 ? '' : 's'}{(c.dias_atraso ?? 0) > 0 ? ` · ${c.dias_atraso} días de atraso` : c.proximo_vencimiento ? ` · vence ${fecha(c.proximo_vencimiento)}` : ''}</div>
           {c.proximo_paso && <div className="text-xs text-t2">Próximo paso: {c.proximo_paso}{c.proxima_fecha ? ` (${fecha(c.proxima_fecha)})` : ''}</div>}</> },
-        { titulo: 'Por cobrar', derecha: true, celda: (c) => v(c.por_cobrar_usd) },
+        { titulo: 'Por cobrar', derecha: true, celda: (c) => <>{v(c.por_cobrar_usd)}
+          <NotaDetraccion saldo={enVista(c.por_cobrar_usd ?? 0, 'USD')} detraccion={detraccion.get(c.cliente_id!) ?? 0} moneda={verEn} /></> },
         { titulo: 'Vencido', derecha: true, celda: (c) => <span className={(c.vencido_usd ?? 0) > 0 ? 'text-critical' : 'text-t3'}>{v(c.vencido_usd)}</span> },
         { titulo: 'Antigüedad', celda: (c) => <Estado valor={c.tramo} /> },
         { titulo: 'Gestión', celda: (c) => c.estado_gestion ? <Estado valor={c.estado_gestion} /> : <span className="text-t3">—</span> },

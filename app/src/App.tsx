@@ -1,4 +1,4 @@
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { SelectorMoneda } from './lib/moneda'
 import { SelectorTema } from './lib/tema'
 import { Suspense, lazy, useState } from 'react'
@@ -10,6 +10,7 @@ import { Icono, type NombreIcono } from './components/iconos'
 import Login from './pages/Login'
 import CrearClave from './pages/CrearClave'
 import { Notificaciones } from './components/AlertasSistema'
+import { ErrorPantalla } from './components/ErrorPantalla'
 
 // Cada pantalla se descarga al abrirla: la primera carga es más liviana.
 const Resumen = lazy(() => import('./pages/Resumen'))
@@ -63,6 +64,7 @@ const NAV: { grupo: string; items: { a: string; label: string; icono: NombreIcon
 export default function App() {
   const { usuario, salir, debeCrearClave, sinAcceso } = useSesion()
   const [menu, setMenu] = useState(false)
+  const location = useLocation()
   if (usuario === undefined) return <div className="p-8 text-t3">Cargando…</div>
   if (sinAcceso) return <SinAcceso onSalir={salir} />
   if (usuario === null) return <Login />
@@ -116,6 +118,7 @@ export default function App() {
           {avisos && <div className="ml-auto"><Notificaciones alinear="derecha" /></div>}
         </div>
         <main className="mx-auto max-w-7xl px-4 py-6">
+          <ErrorPantalla key={location.pathname}>
           <Suspense fallback={<div className="py-8 text-sm text-t3">Cargando…</div>}>
             <Routes>
               <Route path="/" element={<Resumen />} />
@@ -142,6 +145,7 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>
           </Suspense>
+          </ErrorPantalla>
         </main>
       </div>
     </div>

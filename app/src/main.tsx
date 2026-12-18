@@ -15,6 +15,14 @@ const ES_COPIA = import.meta.env.VITE_ENTORNO === 'copia'
 if (ES_COPIA) document.title = 'COPIA DE PRUEBAS · Manya ERP'
 aplicarTema(temaGuardado())
 
+// Después de una publicación, una pestaña abierta pide partes de la versión anterior que ya no existen: se recarga sola
+// (una vez por minuto como máximo, para no entrar en un ciclo).
+window.addEventListener('vite:preloadError', (e) => {
+  e.preventDefault()
+  const ultimo = Number(sessionStorage.getItem('manya.recarga') ?? 0)
+  if (Date.now() - ultimo > 60_000) { sessionStorage.setItem('manya.recarga', String(Date.now())); window.location.reload() }
+})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
