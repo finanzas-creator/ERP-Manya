@@ -13,12 +13,16 @@ import uuid
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent / "supabase" / "functions"
+SIEMPRE_SIN_SESION = {"xero-sync", "sheet-sync", "xero-callback"}
 
 
 def main():
     ref, nombre, *resto = sys.argv[1:]
     archivos = sorted(p for d in (RAIZ / nombre, RAIZ / "_shared") if d.exists() for p in d.rglob("*.ts"))
-    meta = {"entrypoint_path": f"{nombre}/index.ts", "name": nombre, "verify_jwt": "--sin-sesion" not in resto}
+    # Las que llaman los cron o servicios externos se protegen solas (token propio): siempre sin sesión, para que un
+    # olvido del parámetro no las deje rechazando todo (pasó con xero-sync el 18/12).
+    sin_sesion = "--sin-sesion" in resto or nombre in SIEMPRE_SIN_SESION
+    meta = {"entrypoint_path": f"{nombre}/index.ts", "name": nombre, "verify_jwt": not sin_sesion}
     limite = uuid.uuid4().hex
     partes = [f'--{limite}\r\nContent-Disposition: form-data; name="metadata"\r\n'
               f'Content-Type: application/json\r\n\r\n{json.dumps(meta)}\r\n'.encode()]

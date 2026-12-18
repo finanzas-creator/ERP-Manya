@@ -61,7 +61,9 @@ Deno.serve(async (req) => {
       const filtro = `Type=="${tipo}" AND InvoiceNumber=="${comillas(numero)}"` + (tipo === 'ACCPAY' ? ` AND Contact.ContactID==guid("${contactId}")` : '')
       const previa = ((await xero(`Invoices?where=${encodeURIComponent(filtro)}`, a))
         .Invoices as Record<string, string>[] ?? []).find((i) => i.Status !== 'DELETED' && i.Status !== 'VOIDED')
-      const inv = previa ?? ((await xero('Invoices', a, 'POST', {
+      // PUT solo crea: si existe una anulada (VOIDED) con el mismo número (se anuló y se registró de nuevo), Xero
+      // tomaría un POST como "modificar la anulada" y lo rechaza; con PUT se crea la nueva (R-74)
+      const inv = previa ?? ((await xero('Invoices', a, 'PUT', {
         Invoices: [{ ...d.factura, Contact: { ContactID: contactId } }],
       })).Invoices as Record<string, string>[])[0]
       await rpc('xero_documento_resultado', { p_documento: d.documento, p_ok: true, p_xero_id: inv.InvoiceID,
