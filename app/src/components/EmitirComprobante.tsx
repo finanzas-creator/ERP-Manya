@@ -7,8 +7,9 @@ import { RazonSocialModal } from './RazonSocialModal'
 import { BuscarRuc } from './BuscarRuc'
 import { dinero, fecha, hoyISO, pct } from '../lib/formato'
 import { Boton, Campo, Input, MensajeError, Modal, Select } from './ui'
+import { TIPO_COMPROBANTE } from '../lib/estados'
 
-const TIPO_TXT: Record<string, string> = { factura: 'Factura', boleta: 'Boleta', recibo_honorarios: 'Recibo por honorarios', comanda: 'Comanda' }
+const TIPO_TXT = TIPO_COMPROBANTE
 
 /** Emitir un comprobante agrupando cuotas por facturar del mismo cliente (R-20, R-21, R-22). */
 export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:

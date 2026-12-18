@@ -4,10 +4,11 @@ import { ok, supabase } from '../../lib/supabase'
 import { Boton, Campo, Card, Input, MensajeError, Modal, Select, Tabla } from '../../components/ui'
 import type { Fila } from '../../lib/db'
 import { useOrigenSheet } from '../../lib/origen'
+import { TIPO_COMPROBANTE } from '../../lib/estados'
 
 type Empresa = Fila<'empresa'>
 type Cuenta = Fila<'cuenta_bancaria'>
-const TIPOS = { factura: 'Factura', boleta: 'Boleta', recibo_honorarios: 'Recibo por honorarios', comanda: 'Comanda' } as const
+const TIPOS = TIPO_COMPROBANTE
 
 /** R-39: cada empresa emisora con sus datos fiscales, series y cuentas (para la facturación electrónica). */
 export default function Empresas() {

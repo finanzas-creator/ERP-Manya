@@ -60,3 +60,8 @@ export const ROLES = {
 export const DOCUMENTO: Record<'RUC' | 'DNI' | 'CE' | 'PASAPORTE' | 'SIN_DOCUMENTO', string> = {
   RUC: 'RUC', DNI: 'DNI', CE: 'Carné de extranjería', PASAPORTE: 'Pasaporte', SIN_DOCUMENTO: 'Sin documento',
 }
+
+/** Tipos de comprobante emitido, con su nombre para mostrar (un solo lugar para todas las pantallas). */
+export const TIPO_COMPROBANTE: Record<string, string> = {
+  factura: 'Factura', boleta: 'Boleta', nota_debito: 'Nota de débito', recibo_honorarios: 'Recibo por honorarios', comanda: 'Comanda',
+}

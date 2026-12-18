@@ -17,9 +17,10 @@ import { MontoDoble, PorMoneda } from '../lib/moneda'
 import { useRol } from '../lib/sesion'
 import { EmitirComprobante } from '../components/EmitirComprobante'
 import { EstadoNubefact } from '../components/EstadoNubefact'
+import { TIPO_COMPROBANTE } from '../lib/estados'
 
 type Comprobante = Fila<'v_facturacion'>
-const TIPOS: Record<string, string> = { factura: 'Factura', boleta: 'Boleta', recibo_honorarios: 'Recibo por honorarios', comanda: 'Comanda' }
+const TIPOS = TIPO_COMPROBANTE
 
 /** Todos los comprobantes de las dos empresas, con su estado y sus documentos (R-20 a R-28, R-39). */
 export default function Facturacion() {
@@ -189,7 +190,7 @@ const ETIQUETA: Record<string, string> = { por_cobrar: 'Por cobrar', vencida: 'V
 
 function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void }) {
   const qc = useQueryClient()
-  const [accion, setAccion] = useState<'pago' | 'nota' | 'anular' | 'devolucion' | null>(null)
+  const [accion, setAccion] = useState<'pago' | 'nota' | 'debito' | 'anular' | 'devolucion' | null>(null)
   const { puedeAgregar, puedeEditar } = useOrigenSheet()   // R-71: pagos y comprobantes vienen del sheet
   const c = useQuery({ queryKey: ['comprobante', id], queryFn: async () => ok(await supabase.from('v_facturacion').select('*').eq('id', id).single()) }).data
   const cuotas = useQuery({ queryKey: ['comprobante-cuotas', id], queryFn: async () => ok(await supabase.from('cuota').select('id, venta_id, orden, concepto, monto_neto').eq('comprobante_id', id).is('anulado_en', null).order('orden')) })
@@ -235,6 +236,7 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
       {vigente && <div className="mt-4 flex flex-wrap gap-2">
         {puedeAgregar('pago') && (c.saldo ?? 0) > 0.01 && <Boton variante="primario" onClick={() => setAccion('pago')}>Registrar pago</Boton>}
         <Boton onClick={() => setAccion('nota')}>Nota de crédito</Boton>
+        {puedeAgregar('comprobante') && (c.tipo === 'factura' || c.tipo === 'boleta') && <Boton onClick={() => setAccion('debito')}>Nota de débito</Boton>}
         {puedeAgregar('pago') && ((c.pagado_banco ?? 0) + (c.pagado_detraccion ?? 0)) > 0.01 && <Boton onClick={() => setAccion('devolucion')}>Devolver dinero</Boton>}
         {puedeEditar('comprobante') && <Boton variante="peligro" onClick={() => setAccion('anular')}>Anular registro</Boton>}
       </div>}
@@ -286,6 +288,7 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
         moneda: c.moneda ?? 'USD', descripcion: `${c.serie_numero} · ${c.cliente}`, empresaId: c.empresa_id }} />}
       {accion === 'devolucion' && <DevolucionModal comprobanteId={id} empresaId={c.empresa_id} descripcion={`${c.serie_numero} · ${c.cliente}`} onCerrar={() => setAccion(null)} />}
       {accion === 'nota' && <NotaCreditoModal comprobante={c} onCerrar={() => setAccion(null)} />}
+      {accion === 'debito' && <NotaDebitoModal comprobante={c} onCerrar={() => setAccion(null)} />}
       {accion === 'anular' && <AnularModal tabla="comprobante" id={id} titulo={`Anular el registro de ${c.serie_numero ?? 'la comanda'}`} onCerrar={() => setAccion(null)} />}
     </Panel>
   )
@@ -361,6 +364,53 @@ export function NotaCreditoModal({ comprobante, onCerrar }: { comprobante: Compr
       <div className="mt-4 flex justify-end gap-2">
         <Boton onClick={onCerrar}>Cancelar</Boton>
         <Boton variante="primario" disabled={!f.motivo || emitir.isPending} onClick={() => emitir.mutate()}>Emitir nota de crédito</Boton>
+      </div>
+    </Modal>
+  )
+}
+
+/** R-90: nota de débito (mora, aumento u otro cargo): comprobante propio con su serie y correlativo; el cargo se suma a la
+ *  venta de la factura y se cobra como cualquier factura. En Xero va como factura nueva. */
+export function NotaDebitoModal({ comprobante, onCerrar }: { comprobante: Comprobante; onCerrar: () => void }) {
+  const qc = useQueryClient()
+  const [f, setF] = useState({ concepto: '', serie: '', fecha: hoyISO(), monto: '', vence: '' })
+  const series = useQuery({
+    queryKey: ['series-nd', comprobante.empresa_id],
+    queryFn: async () => ok(await supabase.from('v_serie_comprobante').select('serie, siguiente')
+      .eq('empresa_id', comprobante.empresa_id!).eq('tipo', 'nota_debito').eq('activo', true).eq('electronica', false)),
+  })
+  const factorIgv = comprobante.neto ? (comprobante.total ?? 0) / comprobante.neto : 1
+  const emitir = useMutation({
+    mutationFn: async () => {
+      if (!f.concepto.trim()) throw new Error('Escribe el concepto (por ejemplo: intereses por mora)')
+      if (!(Number(f.monto) > 0)) throw new Error('Escribe el monto sin IGV')
+      if (!f.serie.trim()) throw new Error('Escribe la serie y número de la nota de débito, tal como salió')
+      ok(await supabase.rpc('emitir_nota_debito', { p_comprobante: comprobante.id!, p_serie_numero: f.serie, p_fecha: f.fecha,
+        p_concepto: f.concepto, p_monto_neto: Number(f.monto), p_fecha_limite: f.vence || undefined }))
+    },
+    onSuccess: () => { qc.invalidateQueries(); onCerrar() },
+  })
+  return (
+    <Modal titulo={`Nota de débito a ${comprobante.serie_numero}`} onCerrar={onCerrar}>
+      <p className="mb-3 text-sm text-t2">Es un comprobante nuevo con su propia serie y correlativo. El cargo se suma a la venta y se cobra
+        como cualquier factura (si el cliente ya pagó, registra luego su pago). En Xero va como una factura nueva.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2"><Campo label="Concepto"><Input value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })}
+          placeholder="Intereses por mora, aumento de tarifa…" autoFocus /></Campo></div>
+        <Campo label="Serie-número de la nota" ayuda={series.data?.length
+            ? <>Sugerido: {series.data.map((x) => <button key={x.serie} type="button" className="mr-2 text-accent hover:underline"
+                onClick={() => setF({ ...f, serie: x.siguiente! })}>usar {x.siguiente}</button>)}</>
+            : 'Tal como salió en SUNAT'}>
+          <Input value={f.serie} onChange={(e) => setF({ ...f, serie: e.target.value })} placeholder={series.data?.[0]?.siguiente ?? 'FD01-1'} /></Campo>
+        <Campo label="Fecha de emisión"><Input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></Campo>
+        <Campo label={`Monto sin IGV (${comprobante.moneda})`} ayuda={Number(f.monto) > 0 ? `Total con IGV: ${dinero(Number(f.monto) * factorIgv, comprobante.moneda)}` : undefined}>
+          <Input type="number" step="0.01" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value })} /></Campo>
+        <Campo label="Vence (según cliente)"><Input type="date" value={f.vence} onChange={(e) => setF({ ...f, vence: e.target.value })} /></Campo>
+      </div>
+      <div className="mt-3"><MensajeError error={emitir.error} /></div>
+      <div className="mt-4 flex justify-end gap-2">
+        <Boton onClick={onCerrar}>Cancelar</Boton>
+        <Boton variante="primario" disabled={emitir.isPending} onClick={() => emitir.mutate()}>Registrar nota de débito</Boton>
       </div>
     </Modal>
   )
