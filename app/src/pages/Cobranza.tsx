@@ -6,6 +6,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { fecha, hoyISO, usd } from '../lib/formato'
 import { ESTADOS, TRAMOS } from '../lib/estados'
 import { Boton, Card, Estado, Input, Kpi, Nota, Pestanas, Select, Tabla, Titulo } from '../components/ui'
+import { NotaDetraccion } from '../components/Detraccion'
 import { PagoModal } from '../components/Pago'
 import { GestionModal } from '../components/GestionCobranza'
 import { AutodetraccionesPendientes } from '../components/Autodetraccion'
@@ -16,7 +17,7 @@ import { MontoDoble, PorMoneda, useVerEn } from '../lib/moneda'
 
 type Linea = Fila<'v_cobranza'>
 type Comp = { comprobante_id: string; serie: string; cliente: string; cliente_id: string; empresa_id: number | null; vencimiento: string | null; tramo: string
-  dias: number; saldo: number; saldo_usd: number; moneda: string; venta_id: string }
+  dias: number; saldo: number; saldo_usd: number; moneda: string; venta_id: string; detraccion: number }
 
 export default function Cobranza() {
   const navigate = useNavigate()
@@ -38,9 +39,10 @@ export default function Cobranza() {
   for (const l of (data ?? []) as Linea[]) {
     const c = porComp.get(l.comprobante_id!) ?? { comprobante_id: l.comprobante_id!, serie: l.serie_numero ?? 'Comanda',
       cliente: l.cliente!, cliente_id: l.cliente_id!, empresa_id: l.empresa_id, vencimiento: l.vencimiento, tramo: l.tramo!, dias: l.dias_atraso ?? 0, saldo: 0, saldo_usd: 0,
-      moneda: l.moneda!, venta_id: l.venta_id! }
+      moneda: l.moneda!, venta_id: l.venta_id!, detraccion: 0 }
     c.saldo += l.saldo ?? 0
     c.saldo_usd += l.saldo_usd ?? 0
+    c.detraccion += l.detraccion_pendiente ?? 0
     if ((l.dias_atraso ?? 0) > c.dias) { c.dias = l.dias_atraso ?? 0; c.tramo = l.tramo! }
     porComp.set(l.comprobante_id!, c)
   }
@@ -75,7 +77,7 @@ export default function Cobranza() {
           { titulo: 'Cliente', celda: (c) => c.cliente },
           { titulo: 'Vence', celda: (c) => <span className="whitespace-nowrap">{fecha(c.vencimiento)}</span> },
           { titulo: 'Atraso', derecha: true, celda: (c) => (c.dias ? `${c.dias} d` : '—') },
-          { titulo: 'Saldo', derecha: true, celda: (c) => <MontoDoble v={c.saldo} moneda={c.moneda} /> },
+          { titulo: 'Saldo', derecha: true, celda: (c) => <><MontoDoble v={c.saldo} moneda={c.moneda} /><NotaDetraccion saldo={c.saldo} detraccion={c.detraccion} moneda={c.moneda} /></> },
           { titulo: 'Antigüedad', celda: (c) => <Estado valor={c.tramo} /> },
           { titulo: '', celda: (c) => <div className="flex justify-end gap-1">
             {c.dias > 0 && <Boton variante="fantasma" onClick={(e) => { e.stopPropagation(); setGestion(c) }}>Gestión</Boton>}

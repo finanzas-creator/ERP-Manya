@@ -1,3 +1,4 @@
+import { NotaDetraccion } from '../components/Detraccion'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -28,7 +29,7 @@ export default function ClienteDetalle() {
   })
   const cartera = useQuery({
     queryKey: ['cobranza-cliente', id],
-    queryFn: async () => ok(await supabase.from('v_cobranza').select('id, venta_id, serie_numero, servicio, marca, vencimiento, dias_atraso, tramo, saldo, moneda')
+    queryFn: async () => ok(await supabase.from('v_cobranza').select('id, venta_id, serie_numero, servicio, marca, vencimiento, dias_atraso, tramo, saldo, moneda, detraccion_pendiente')
       .eq('cliente_id', id!).order('vencimiento')),
   })
   const servicios = useQuery({
@@ -72,7 +73,7 @@ export default function ClienteDetalle() {
           <Tabla filas={cartera.data} clave={(q) => q.id!} onFila={(q) => navigate(`/ventas/${q.venta_id}`)} vacio="No debe nada" columnas={[
             { titulo: 'Comprobante', celda: (q) => <><div className="whitespace-nowrap">{q.serie_numero ?? 'Comanda'}</div><div className="text-xs text-t3">{q.marca} · {q.servicio}</div></> },
             { titulo: 'Vence', celda: (q) => <span className="whitespace-nowrap">{fecha(q.vencimiento)}</span> },
-            { titulo: 'Saldo', derecha: true, celda: (q) => dinero(q.saldo, q.moneda) },
+            { titulo: 'Saldo', derecha: true, celda: (q) => <>{dinero(q.saldo, q.moneda)}<NotaDetraccion saldo={q.saldo ?? 0} detraccion={q.detraccion_pendiente ?? 0} moneda={q.moneda ?? 'USD'} /></> },
             { titulo: '', celda: (q) => <Estado valor={q.tramo} /> },
           ]} />
         </Card>

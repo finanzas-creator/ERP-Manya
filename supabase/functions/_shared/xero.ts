@@ -171,6 +171,13 @@ export async function procesarPagos(a: { token: string; tenant: string }) {
       const ref = String(p.payment.Reference).replace(/"/g, '\\"')
       const previo = ((await xero(`Payments?where=${encodeURIComponent(`Reference=="${ref}" AND Status=="AUTHORISED"`)}`, a))
         .Payments as Record<string, string>[] ?? [])[0]
+      if (!previo) {
+        // R-78: el sistema y Xero pueden redondear distinto el IGV (por línea en Xero): si el cobro deja la factura con un
+        // saldo de hasta 0.05 (o la pasa por eso), se envía por el saldo exacto de Xero, para que no quede 0.01 pendiente
+        const inv = ((await xero(`Invoices/${p.documento_xero}`, a)).Invoices as Record<string, unknown>[])?.[0]
+        const debe = Number(inv?.AmountDue), monto = Number(p.payment.Amount)
+        if (Number.isFinite(debe) && debe > 0 && Math.abs(debe - monto) > 0.0001 && Math.abs(debe - monto) <= 0.05) p.payment.Amount = debe
+      }
       const pago = previo ?? ((await xero('Payments', a, 'PUT', { Payments: [p.payment] })).Payments as Record<string, string>[])[0]
       await guardar('enviado', pago.PaymentID, null)
       hechos.push({ pago: p.pago, xero: pago.PaymentID })
