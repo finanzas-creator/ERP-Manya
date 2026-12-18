@@ -75,9 +75,8 @@ export default function Facturacion() {
         <Input placeholder="Buscar serie, cliente o RUC…" value={texto} onChange={(e) => setTexto(e.target.value)} className="min-w-0 flex-1 sm:max-w-xs" />
       </div>
 
-      <PlanPorRevisar />
-      <PorFacturar />
-
+      {/* con una búsqueda, primero lo encontrado; las alertas de abajo se filtran por el mismo texto */}
+      {!texto.trim() && <><PlanPorRevisar busqueda="" /><PorFacturar busqueda="" /></>}
       <Card titulo={<>{filas?.length ?? 0} comprobantes{busqueda && <span className="font-normal text-t3"> · «{busqueda}» en {todos ? 'los pendientes' : 'toda la historia'}</span>}</>}>
         <Tabla filas={filas} clave={(c) => c.id!} onFila={(c) => setAbierto(c.id!)} vacio="No hay comprobantes con estos filtros" columnas={[
           { titulo: 'Comprobante', celda: (c) => <><div className="whitespace-nowrap font-medium">{c.serie_numero ?? 'Comanda'}</div><div className="text-xs text-t3">{c.empresa} · {TIPOS[c.tipo!]}</div></> },
@@ -96,6 +95,7 @@ export default function Facturacion() {
           <PorMoneda items={filas.filter((c) => c.estado === 'por_cobrar' || c.estado === 'vencida').map((c) => ({ monto: c.saldo ?? 0, moneda: c.moneda }))} /></div>}
         <Nota>Una factura emitida no se borra: se corrige con una nota de crédito (total o parcial). "Anular" es solo para un registro hecho por error en el sistema.</Nota>
       </Card>
+      {!!texto.trim() && <><PlanPorRevisar busqueda={texto} /><PorFacturar busqueda={texto} /></>}
       {abierto && <DetalleComprobante id={abierto} onCerrar={() => setAbierto(null)} />}
     </>
   )
@@ -104,19 +104,29 @@ export default function Facturacion() {
 /** R-75: contratos cuyo plan de pagos no cuadra con el contrato (sin plan, le falta o se pasa). Sin plan una venta no
  *  aparece en "Por facturar", no se puede facturar desde el sistema ni entra en la liquidez: se genera desde la venta. */
 const ESTADO_PLAN: Record<string, string> = { sin_plan: 'Sin plan de pagos', falta_planificar: 'Le falta planificar', sobre_planificado: 'Planificado de más' }
-function PlanPorRevisar() {
+// Coincide con el texto buscado (sin tildes ni mayúsculas) en cliente, servicio o código
+const sinTildes = (t: string | null | undefined) => (t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const coincide = (busqueda: string, ...campos: (string | null | undefined)[]) =>
+  sinTildes(busqueda).split(/\s+/).filter(Boolean).every((p) => campos.some((c) => sinTildes(c).includes(p)))
+
+function PlanPorRevisar({ busqueda }: { busqueda: string }) {
+  const [abierto, setAbierto] = useState(false)
   const lector = useRol() === 'lector'   // R-80
   const { data } = useQuery({
     queryKey: ['plan-por-revisar'],
     queryFn: async () => ok(await supabase.from('v_venta').select('id, codigo, cliente, servicio, fecha_contrato, moneda, total, monto_neto, planificado, falta_planificar, estado_plan')
       .in('estado_plan', Object.keys(ESTADO_PLAN)).order('fecha_contrato', { ascending: false }).limit(500)),
   })
-  if (!data?.length) return null
+  const filas = data?.filter((v) => coincide(busqueda, v.cliente, v.servicio, v.codigo)) ?? []
+  if (!filas.length) return null
   const hoy = hoyISO()
   const dias = (f: string) => Math.round((new Date(hoy).getTime() - new Date(f).getTime()) / 86400000)
+  // R-75: la alerta queda arriba con su cantidad; la lista se abre al pedirla (o sola si se está buscando)
+  const ver = abierto || !!busqueda.trim()
   return (
-    <Card className="mb-4" titulo={<span className="text-critical">Contratos con el plan de pagos por revisar: {data.length}</span>}>
-      <Tabla filas={data} clave={(v) => v.id!} compacta columnas={[
+    <Card className="mb-4" titulo={<span className="text-critical">Contratos con el plan de pagos por revisar: {filas.length}</span>}
+      accion={!busqueda.trim() && <Boton onClick={() => setAbierto(!abierto)}>{abierto ? 'Ocultar' : 'Ver lista'}</Boton>}>
+      {ver && <Tabla filas={filas} clave={(v) => v.id!} compacta columnas={[
         { titulo: 'Cliente', celda: (v) => <Link className="hover:underline" to={`/ventas/${v.id}`}>{v.cliente}</Link> },
         { titulo: 'Servicio', celda: (v) => <>{v.servicio} <span className="text-t3">· {v.codigo}</span></> },
         { titulo: 'Contrato', celda: (v) => { const d = dias(v.fecha_contrato!); return <><div className="whitespace-nowrap">{fecha(v.fecha_contrato)}</div>
@@ -125,14 +135,14 @@ function PlanPorRevisar() {
         { titulo: 'Neto del contrato', derecha: true, celda: (v) => <MontoDoble v={v.monto_neto} moneda={v.moneda} /> },
         { titulo: 'Por planificar', derecha: true, celda: (v) => <MontoDoble v={v.falta_planificar} moneda={v.moneda} /> },
         { titulo: '', celda: (v) => <Link to={`/ventas/${v.id}`}><Boton>{lector ? 'Ver venta' : v.estado_plan === 'sin_plan' ? 'Generar plan' : 'Revisar plan'}</Boton></Link> },
-      ]} />
+      ]} />}
     </Card>
   )
 }
 
 /** R-75: cuotas por facturar cuya fecha prevista ya llegó o llega hasta la fecha que elige quien mira (por defecto,
  *  los próximos 30 días; o todas): la administradora las ve aquí y las emite sin buscarlas. */
-function PorFacturar() {
+function PorFacturar({ busqueda }: { busqueda: string }) {
   const lector = useRol() === 'lector'   // R-80
   const [emitir, setEmitir] = useState<{ cliente: string; cuota: string } | null>(null)
   const [hasta, setHasta] = useState<string | null>(() => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10))
@@ -146,18 +156,20 @@ function PorFacturar() {
     },
   })
   if (!data) return null
+  const filas = data.filter((q) => coincide(busqueda, q.cliente, q.servicio, q.concepto))
+  if (busqueda.trim() && !filas.length) return null
   const hoy = hoyISO()
   const dias = (f: string) => Math.round((new Date(f).getTime() - new Date(hoy).getTime()) / 86400000)
   return (
     <Card className="mb-4" titulo={<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <span>Por facturar: {data.length} cuotas {hasta ? <>con fecha prevista hasta el {fecha(hasta)}</> : 'en total'}</span>
+      <span>Por facturar: {filas.length} cuotas {hasta ? <>con fecha prevista hasta el {fecha(hasta)}</> : 'en total'}</span>
       <span className="ml-auto flex items-center gap-2 text-sm font-normal">
         Hasta <Input type="date" className="w-auto" value={hasta ?? ''} onChange={(e) => setHasta(e.target.value || null)} />
         {hasta && <Boton onClick={() => setHasta(null)}>Ver todas</Boton>}
       </span>
     </div>}>
-      {!data.length && <p className="px-4 py-3 text-sm text-t3">Nada por facturar hasta esa fecha.</p>}
-      {!!data.length && <Tabla filas={data} clave={(q) => q.id!} compacta columnas={[
+      {!filas.length && <p className="px-4 py-3 text-sm text-t3">Nada por facturar hasta esa fecha.</p>}
+      {!!filas.length && <Tabla filas={filas} clave={(q) => q.id!} compacta columnas={[
         { titulo: 'Cliente', celda: (q) => <Link className="hover:underline" to={`/ventas/${q.venta_id}`}>{q.cliente}</Link> },
         { titulo: 'Servicio · cuota', celda: (q) => <>{q.servicio} <span className="text-t3">· {q.concepto}</span></> },
         { titulo: 'Fecha prevista', celda: (q) => {

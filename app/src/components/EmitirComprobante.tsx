@@ -138,7 +138,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
         }
         qc.invalidateQueries()
         if (data?.pendiente) throw new Error(`${data.serie_numero} quedó pendiente: Nubefact no respondió (${data.error}). En Facturación, ábrelo y usa "Verificar en Nubefact"; no lo emitas de nuevo.`)
-        if (!data?.emitido) throw new Error(`Nubefact no lo emitió: ${data?.error ?? 'sin detalle'}. El comprobante quedó anulado y las cuotas siguen por facturar; corrige y vuelve a emitir.`)
+        if (!data?.emitido) throw new Error(`Nubefact no lo emitió: ${data?.error ?? 'sin detalle'}. El comprobante quedó anulado y los servicios siguen por facturar; corrige y vuelve a emitir.`)
         setResultado(data)
         return
       }
@@ -184,7 +184,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   return (
     <Modal titulo="Emitir comprobante" onCerrar={onCerrar}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Campo label="Empresa emisora" ayuda={deVentas.length > 1 ? 'Ojo: elegiste cuotas de ventas de empresas distintas; emite un comprobante por empresa'
+        <Campo label="Empresa emisora" ayuda={deVentas.length > 1 ? 'Ojo: elegiste servicios de empresas distintas; emite un comprobante por empresa'
             : deVentas.length === 1 ? 'La de la venta (R-40)' : undefined}>
           <Select value={empresa} onChange={(e) => setEmpresa(Number(e.target.value))} disabled={deVentas.length === 1}>
             <option value="">Seleccionar…</option>
@@ -248,7 +248,10 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
             onChange={(e) => setDetraccion(Number(e.target.value) / 100)} />
         </Campo>
       </div>
-      <div className="mt-4 text-xs font-medium text-t2">Cuotas a incluir</div>
+      <div className="mt-4 text-xs font-medium text-t2">¿Qué servicios incluye esta factura?</div>
+      <p className="text-xs text-t3">{(cuotas.data?.length ?? 0) > 1
+        ? 'Marca todos los servicios que van en esta misma factura (del mismo cliente y moneda). Los que no marques quedan por facturar.'
+        : 'Este es el único servicio por facturar de este cliente.'}</p>
       <div className="mt-1 max-h-56 overflow-y-auto rounded-lg border border-line">
         {cuotas.data?.map((c) => {
           const elegida = elegidas.includes(c.id!)
@@ -258,7 +261,8 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={elegida}
                   onChange={(e) => setElegidas(e.target.checked ? [...elegidas, c.id!] : elegidas.filter((x) => x !== c.id))} />
-                <span className="flex-1">{[c.marca, c.servicio, c.concepto].filter(Boolean).join(' · ')} <span className="text-t3">(venta del {fecha(c.fecha_contrato)})</span></span>
+                <span className="flex-1"><span className="font-medium">{c.servicio}</span>
+                  <span className="block text-xs text-t3">{[c.marca, c.concepto, `venta del ${fecha(c.fecha_contrato)}`].filter(Boolean).join(' · ')}</span></span>
                 <span className="num">{dinero(elegida ? totalDe(c) : c.total, c.moneda)}</span>
               </label>
               {elegida && <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-6 text-xs text-t2">
