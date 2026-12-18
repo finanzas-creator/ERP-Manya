@@ -285,7 +285,7 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
         <MensajeError error={subir.error} />
       </Seccion>
 
-      {accion === 'pago' && <PagoModal onCerrar={() => setAccion(null)} objetivo={{ tipo: 'comprobante', id, saldo: c.saldo ?? 0,
+      {accion === 'pago' && <PagoModal onCerrar={() => setAccion(null)} clienteId={c.cliente_id} objetivo={{ tipo: 'comprobante', id, saldo: c.saldo ?? 0,
         moneda: c.moneda ?? 'USD', descripcion: `${c.serie_numero} · ${c.cliente}`, empresaId: c.empresa_id }} />}
       {accion === 'devolucion' && <DevolucionModal comprobanteId={id} empresaId={c.empresa_id} descripcion={`${c.serie_numero} · ${c.cliente}`} onCerrar={() => setAccion(null)} />}
       {accion === 'nota' && <NotaCreditoModal comprobante={c} onCerrar={() => setAccion(null)} />}

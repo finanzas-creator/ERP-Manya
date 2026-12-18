@@ -86,7 +86,7 @@ export default function Cobranza() {
       <AutodetraccionesPendientes />
       <ProyeccionCobros />
       {gestion && <GestionModal clienteId={gestion.cliente_id} cliente={gestion.cliente} onCerrar={() => setGestion(null)} />}
-      {pagar && <PagoModal onCerrar={() => setPagar(null)} objetivo={{
+      {pagar && <PagoModal onCerrar={() => setPagar(null)} clienteId={pagar.cliente_id} objetivo={{
         tipo: 'comprobante', id: pagar.comprobante_id, saldo: pagar.saldo, moneda: pagar.moneda, empresaId: pagar.empresa_id,
         descripcion: `${pagar.serie} · ${pagar.cliente}` }} />}
     </>

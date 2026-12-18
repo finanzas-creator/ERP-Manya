@@ -31,7 +31,7 @@ function Formulario() {
 
   const [f, setF] = useState({
     cliente: params.get('cliente') ?? '', modalidad: '', clienteNuevo: '', marca: '', servicio: '', fecha: hoyISO(), fin: '', descripcion: '',
-    moneda: 'USD', monto: '', igv: '', equipo: '', partner: '', comision: '', plantilla: '', empresa: '',
+    moneda: 'USD', monto: '', igv: '', equipo: '', partner: '', comision: '', plantilla: '', empresa: '', costo: '0',
   })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const servicio = servicios?.find((s) => String(s.id) === f.servicio)
@@ -66,7 +66,8 @@ function Formulario() {
       // R-40: toda venta nueva lleva empresa, equipo y partner comercial (el % de comisión puede ser 0)
       if (!f.empresa) throw new Error('Elige la empresa de la venta (Templates o Manya Media)')
       if (!f.equipo || !f.partner) throw new Error('Elige el equipo y el partner comercial (el % de comisión puede ser 0)')
-      return ok(await supabase.rpc('registrar_venta', {
+      if (!(Number(f.costo || 0) >= 0)) throw new Error('El costo de terceros no puede ser negativo (déjalo en 0 si no hay)')
+      const id = ok(await supabase.rpc('registrar_venta', {
         p_cliente: clienteId, p_servicio: Number(f.servicio), p_fecha_contrato: f.fecha, p_monto_neto: Number(f.monto),
         p_plantilla: Number(f.plantilla), p_marca: f.marca || null, p_fecha_fin: f.fin || null,
         p_descripcion: f.descripcion || null, p_moneda: f.moneda,
@@ -74,6 +75,13 @@ function Formulario() {
         p_partner: f.partner ? Number(f.partner) : null, p_pct_comision: f.comision ? Number(f.comision) / 100 : 0,
         p_modalidad: modalidad ?? null, p_empresa: Number(f.empresa),
       })) as string
+      // R-41, R-61: costo de terceros de la venta (servicio tercerizado o herramienta comprada para ella)
+      if (Number(f.costo || 0) > 0) {
+        const r = await supabase.from('costo_directo').insert({ venta_id: id, tipo: 'proveedor', fecha: f.fecha, moneda: f.moneda as 'USD',
+          monto: Number(f.costo), descripcion: 'Costo de terceros registrado con la venta' })
+        if (r.error) { qc.invalidateQueries(); navigate(`/ventas/${id}`); throw new Error(`La venta se registró, pero el costo de terceros no (${r.error.message}). Agrégalo en la venta con "+ Costo".`) }
+      }
+      return id
     },
     onSuccess: (id) => { if (id === 'avisos') return; qc.invalidateQueries(); navigate(`/ventas/${id}`) },
   })
@@ -147,6 +155,10 @@ function Formulario() {
             </Select>
           </Campo>
           <Campo label="% comisión" ayuda="Puede ser 0"><Input type="number" step="0.5" value={f.comision} onChange={set('comision')} /></Campo>
+          <Campo label={`Costo de terceros (${f.moneda}, sin IGV)`}
+            ayuda="Servicio tercerizado o herramienta comprada para esta venta. Se descuenta de la comisión. 0 si no hay.">
+            <Input type="number" step="0.01" min="0" value={f.costo} onChange={set('costo')} />
+          </Campo>
           <div className="sm:col-span-2 lg:col-span-3">
             <Campo label="Detalle del servicio"><Input value={f.descripcion} onChange={set('descripcion')} /></Campo>
           </div>
