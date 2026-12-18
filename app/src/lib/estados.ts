@@ -27,6 +27,10 @@ export const ESTADOS: Record<string, { label: string; tono: Tono }> = {
   anulado: { label: 'Anulado', tono: 'neutral' },
   // comprobante recibido (R-77); 'anulado' usa la etiqueta de arriba
   por_aprobar: { label: 'Por aprobar', tono: 'info' },
+  // comisión de venta del mes (R-91)
+  aprobado: { label: 'Aprobado', tono: 'good' },
+  sheet: { label: 'Del sheet', tono: 'neutral' },
+  en_curso: { label: 'En curso', tono: 'neutral' },
   por_pagar: { label: 'Por pagar', tono: 'warning' },
   pago_parcial: { label: 'Pago parcial', tono: 'warning' },
   vencido: { label: 'Vencido', tono: 'critical' },

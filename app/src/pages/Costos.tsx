@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ok, supabase } from '../lib/supabase'
-import { dinero, mesActual, mesLargo, plural, sumarMeses, usd, usd2 } from '../lib/formato'
+import { dinero, fecha, mesActual, mesLargo, pct, plural, sumarMeses, tcDelMes, usd, usd2 } from '../lib/formato'
 import { usePersonas, useSubAreas } from '../lib/catalogos'
 import { useRol } from '../lib/sesion'
-import { Boton, Campo, Card, Input, Kpi, MensajeError, Modal, Nota, Pestanas, Select, SelectorMes, Tabla, Titulo } from '../components/ui'
+import { Boton, Campo, Card, Estado, Input, Kpi, MensajeError, Modal, Nota, Pestanas, Select, SelectorMes, Tabla, Titulo } from '../components/ui'
 import { AnularModal, type TablaAnulable } from '../components/Anular'
 import { Icono } from '../components/iconos'
 import type { Fila } from '../lib/db'
@@ -40,7 +40,7 @@ export default function Costos() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Planilla" valor={usd(m?.planilla_usd)} detalle="costo empresa" onClick={() => setPestana('planilla')} />
         <Kpi label="Herramientas" valor={usd(m?.herramientas_usd)} detalle="suscripciones y servidores" onClick={() => setPestana('herramientas')} />
-        <Kpi label="Comisiones pagadas" valor={usd(m?.comisiones_usd)} detalle="comisiones de venta" onClick={() => setPestana('comisiones')} />
+        <Kpi label="Comisiones de venta" valor={usd(m?.comisiones_usd)} detalle="comisiones de venta" onClick={() => setPestana('comisiones')} />
         <Kpi label="Costos de proveedor" valor={usd(m?.costos_directos_usd)} detalle="directos de las ventas" />
       </div>
 
@@ -326,80 +326,181 @@ function HerramientaModal({ mes, fila, sugerencias, onCerrar, onAnular }:
   )
 }
 
-// ---------------------------------------------------------------- Comisiones
+// ---------------------------------------------------------------- Comisiones (R-41, R-91)
+type FilaComision = { clave: string; id: string | null; persona_id: number; persona: string; monto_usd: number; monto_pen: number; estado: string }
+type VerComision = { titulo: string; fila: FilaComision }
+
+/** Comisión de venta del mes por persona: el cierre del día 5 (por aprobar o aprobado), lo generado en el mes en curso
+ *  y lo que vino del sheet; más lo que aún está por generar (facturas no pagadas). */
 function Comisiones({ mes }: { mes: string }) {
-  const [nueva, setNueva] = useState(false)
+  const rol = useRol()
+  const qc = useQueryClient()
+  const [ver, setVer] = useState<VerComision | null>(null)
+  const [verPendiente, setVerPendiente] = useState<{ persona_id: number; persona: string } | null>(null)
   const [anular, setAnular] = useState<Anulando | null>(null)
-  const { puedeAgregar, puedeEditar } = useOrigenSheet()   // R-71
-  const personas = useQuery({
-    queryKey: ['comision_persona', mes],
-    queryFn: async () => ok(await supabase.from('v_comision_persona_mes').select('*').eq('periodo', mes).order('persona')),
-  })
-  const pagos = useQuery({
-    queryKey: ['comision_pago', mes],
+  const cierres = useQuery({
+    queryKey: ['comision_mes', mes],
     queryFn: async () => ok(await supabase.from('v_comision_pago_usd').select('*').eq('periodo', mes).order('monto_usd', { ascending: false })),
   })
+  const enCurso = useQuery({
+    queryKey: ['comision_en_curso', mes],
+    queryFn: async () => ok(await supabase.from('v_comision_linea_detalle').select('persona_id, persona, monto_usd')
+      .is('comision_pago_id', null).eq('periodo_ganada', mes)),
+  })
+  const porGenerar = useQuery({
+    queryKey: ['comision_por_generar'],
+    queryFn: async () => ok(await supabase.from('v_comision_por_generar').select('persona_id, persona, comision_usd, factura')),
+  })
+  const calcular = useMutation({
+    mutationFn: async () => ok(await supabase.rpc('comision_cerrar', { p_periodo: mes })),
+    onSuccess: () => qc.invalidateQueries(),
+  })
+
+  const filas = useMemo<FilaComision[]>(() => {
+    const r: FilaComision[] = (cierres.data ?? []).map((c) => ({
+      clave: c.id!, id: c.id!, persona_id: c.persona_id!, persona: c.persona ?? '—', monto_usd: Number(c.monto_usd ?? 0),
+      monto_pen: Number(c.monto_pen ?? 0), estado: c.estado ?? 'sheet',
+    }))
+    const tc = tcDelMes(mes)
+    const grupos = new Map<number, FilaComision>()
+    for (const l of enCurso.data ?? []) {
+      const g = grupos.get(l.persona_id!) ?? { clave: `curso-${l.persona_id}`, id: null, persona_id: l.persona_id!, persona: l.persona ?? '—', monto_usd: 0, monto_pen: 0, estado: 'en_curso' }
+      g.monto_usd += Number(l.monto_usd ?? 0)
+      g.monto_pen = g.monto_usd * tc
+      grupos.set(l.persona_id!, g)
+    }
+    return [...r, ...[...grupos.values()].sort((a, b) => b.monto_usd - a.monto_usd)]
+  }, [cierres.data, enCurso.data, mes])
+
+  const pendientes = useMemo(() => {
+    const m = new Map<number, { persona_id: number; persona: string; total: number; facturas: Set<string> }>()
+    for (const l of porGenerar.data ?? []) {
+      const g = m.get(l.persona_id!) ?? { persona_id: l.persona_id!, persona: l.persona ?? '—', total: 0, facturas: new Set<string>() }
+      g.total += Number(l.comision_usd ?? 0)
+      g.facturas.add(l.factura ?? 'sin facturar')
+      m.set(l.persona_id!, g)
+    }
+    return [...m.values()].sort((a, b) => b.total - a.total)
+  }, [porGenerar.data])
+
+  const terminado = mes < mesActual()
+  const sinCierre = !(cierres.data ?? []).some((c) => c.estado !== 'sheet')
+  const total = filas.reduce((s, f) => s + f.monto_usd, 0)
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card titulo="Ganado vs pagado por persona">
-        <Tabla filas={personas.data} clave={(p) => String(p.persona_id)} vacio="Sin comisiones este mes" columnas={[
-          { titulo: 'Persona', celda: (p) => p.persona },
-          { titulo: 'Ganado', derecha: true, celda: (p) => usd(p.ganado_usd) },
-          { titulo: 'Pagado', derecha: true, celda: (p) => usd(p.pagado_usd) },
-        ]} />
-        <Nota>Ganado: comisión de las cuotas cuyo comprobante quedó pagado al 100% este mes (R-41). Pagado: lo registrado abajo (R-42).</Nota>
-      </Card>
-      <Card titulo="Comisiones pagadas" accion={puedeAgregar('comision_pago') && <Boton onClick={() => setNueva(true)}><Icono nombre="mas" />Registrar</Boton>}>
-        <Tabla filas={pagos.data} clave={(p) => p.id!} vacio="Sin pagos registrados este mes"
-          onFila={puedeEditar('comision_pago') ? (p) => setAnular({ tabla: 'comision_pago', id: p.id!, titulo: `Anular comisión de ${p.persona}` }) : undefined} columnas={[
-            { titulo: 'Persona', celda: (p) => p.persona },
-            { titulo: 'Monto', derecha: true, celda: (p) => dinero(p.monto, p.moneda) },
-            { titulo: 'USD', derecha: true, celda: (p) => usd(p.monto_usd) },
+      <Card titulo={`Comisiones de venta de ${mesLargo(mes)}`}
+        accion={rol === 'admin' && terminado && sinCierre && (enCurso.data ?? []).length > 0 &&
+          <Boton onClick={() => calcular.mutate()} disabled={calcular.isPending}>Calcular ahora</Boton>}>
+        <Tabla filas={filas} clave={(f) => f.clave} vacio="Sin comisiones este mes"
+          onFila={(f) => setVer({ titulo: `${f.persona} · ${mesLargo(mes)}`, fila: f })}
+          pie={filas.length > 1 ? <span>Total: {usd2(total)}</span> : undefined}
+          columnas={[
+            { titulo: 'Persona', celda: (f) => f.persona },
+            { titulo: 'Dólares', derecha: true, celda: (f) => usd2(f.monto_usd) },
+            { titulo: 'Soles', derecha: true, celda: (f) => dinero(f.monto_pen, 'PEN') },
+            { titulo: 'Estado', celda: (f) => <Estado valor={f.estado} /> },
           ]} />
-        <Nota>Clic en un pago para anularlo.</Nota>
+        <MensajeError error={calcular.error} />
+        <Nota>
+          Se calculan solas el día 5 con los cobros registrados: la comisión se genera en el mes en que la factura queda
+          pagada al 100%. Mientras estén <b>por aprobar</b> se actualizan si se registra un cobro o un costo de proveedor;
+          al aprobarlas quedan fijas y lo que cambie después va como ajuste al mes siguiente. Clic en una fila para ver el detalle.
+        </Nota>
       </Card>
-      {nueva && <ComisionModal mes={mes} onCerrar={() => setNueva(false)} />}
+      <Card titulo="Por generar (facturas aún no pagadas)">
+        <Tabla filas={pendientes} clave={(p) => String(p.persona_id)} vacio="Nada por generar"
+          onFila={(p) => setVerPendiente({ persona_id: p.persona_id, persona: p.persona })}
+          columnas={[
+            { titulo: 'Persona', celda: (p) => p.persona },
+            { titulo: 'Facturas', derecha: true, celda: (p) => p.facturas.size },
+            { titulo: 'Dólares', derecha: true, celda: (p) => usd2(p.total) },
+          ]} />
+        <Nota>Se generará el mes en que cada factura se pague completa (no cuando vence).</Nota>
+      </Card>
+      {ver && <DetalleComision mes={mes} {...ver} onCerrar={() => setVer(null)}
+        onAnular={ver.fila.estado === 'sheet' && ver.fila.id ? () => { setAnular({ tabla: 'comision_pago', id: ver.fila.id!, titulo: `Anular comisión de ${ver.fila.persona}` }); setVer(null) } : undefined} />}
+      {verPendiente && <DetallePorGenerar {...verPendiente} onCerrar={() => setVerPendiente(null)} />}
       {anular && <AnularModal {...anular} onCerrar={() => setAnular(null)} />}
     </div>
   )
 }
 
-function ComisionModal({ mes, onCerrar }: { mes: string; onCerrar: () => void }) {
+function DetalleComision({ mes, titulo, fila, onCerrar, onAnular }:
+  { mes: string; titulo: string; fila: FilaComision; onCerrar: () => void; onAnular?: () => void }) {
+  const rol = useRol()
   const qc = useQueryClient()
-  const personas = usePersonas()
-  const [persona, setPersona] = useState('')
-  const [moneda, setMoneda] = useState<'PEN' | 'USD'>('PEN')
-  const [monto, setMonto] = useState('')
-  const orden = useMemo(() => personas.data ?? [], [personas.data])
-  const guardar = useMutation({
-    mutationFn: async () => {
-      if (!persona) throw new Error('Elige la persona')
-      if (!(Number(monto) > 0)) throw new Error('El monto debe ser mayor que cero')
-      ok(await supabase.from('comision_pago').insert({ periodo: mes, persona_id: Number(persona), moneda, monto: Number(monto) }))
+  const [confirmar, setConfirmar] = useState(false)
+  const lineas = useQuery({
+    queryKey: ['comision_detalle', fila.clave, mes],
+    enabled: fila.estado !== 'sheet',
+    queryFn: async () => {
+      const q = supabase.from('v_comision_linea_detalle').select('*')
+      return ok(await (fila.id ? q.eq('comision_pago_id', fila.id)
+        : q.is('comision_pago_id', null).eq('persona_id', fila.persona_id).eq('periodo_ganada', mes)).order('periodo_ganada').order('cliente'))
     },
+  })
+  const aprobar = useMutation({
+    mutationFn: async () => ok(await supabase.rpc('comision_aprobar', { p_id: fila.id! })),
     onSuccess: () => { qc.invalidateQueries(); onCerrar() },
   })
   return (
-    <Modal titulo={`Comisión pagada en ${mesLargo(mes)}`} onCerrar={onCerrar}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <Campo label="Persona">
-            <Select value={persona} onChange={(e) => setPersona(e.target.value)} autoFocus>
-              <option value="">Elige…</option>
-              {orden.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-            </Select>
-          </Campo>
-        </div>
-        <Campo label="Moneda">
-          <Select value={moneda} onChange={(e) => setMoneda(e.target.value as 'PEN' | 'USD')}><option value="PEN">Soles</option><option value="USD">Dólares</option></Select>
-        </Campo>
-        <Campo label="Monto"><Input type="number" step="0.01" value={monto} onChange={(e) => setMonto(e.target.value)} /></Campo>
+    <Modal titulo={titulo} onCerrar={onCerrar}>
+      {fila.estado === 'sheet' ? (
+        <Nota>Este monto vino de la pestaña "Comision de venta" del sheet (referencial): no tiene detalle por factura.</Nota>
+      ) : (
+        <Tabla filas={lineas.data} clave={(l) => l.cuota_id!} vacio="Sin detalle" compacta
+          pie={<span>Total: {usd2(fila.monto_usd)} · {dinero(fila.monto_pen, 'PEN')}</span>}
+          columnas={[
+            { titulo: 'Cliente y servicio', celda: (l) => (
+              <div>
+                <div>{l.marca ?? l.cliente} · {l.servicio}</div>
+                <div className="text-xs text-[var(--text-2)]">
+                  {l.factura ?? 'Sin factura'} · pagada el {fecha(l.fecha_pago_completo)}
+                  {l.periodo_ganada !== mes && <> · <b>ajuste de {mesLargo(l.periodo_ganada!)}</b></>}
+                </div>
+              </div>) },
+            { titulo: 'Comisión', derecha: true, celda: (l) => (
+              <div>
+                <div>{usd2(l.monto_usd)}</div>
+                <div className="text-xs text-[var(--text-2)] whitespace-nowrap">{usd2(l.base_usd)} × {pct(l.pct_comision)}</div>
+              </div>) },
+          ]} />
+      )}
+      {fila.estado === 'en_curso' && <Nota>El mes aún no se cierra: el día 5 del mes siguiente queda por aprobar.</Nota>}
+      <MensajeError error={aprobar.error} />
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        {onAnular && <Boton onClick={onAnular}>Anular</Boton>}
+        {rol === 'admin' && fila.estado === 'por_aprobar' && !confirmar &&
+          <Boton variante="primario" onClick={() => setConfirmar(true)}>Aprobar</Boton>}
+        {confirmar && <>
+          <span className="self-center text-sm">¿Aprobar {usd2(fila.monto_usd)} para {fila.persona}? Luego ya no cambia.</span>
+          <Boton onClick={() => setConfirmar(false)}>No</Boton>
+          <Boton variante="primario" onClick={() => aprobar.mutate()} disabled={aprobar.isPending}>Sí, aprobar</Boton>
+        </>}
+        <Boton onClick={onCerrar}>Cerrar</Boton>
       </div>
-      <div className="mt-3"><MensajeError error={guardar.error} /></div>
-      <div className="mt-4 flex justify-end gap-2">
-        <Boton onClick={onCerrar}>Cancelar</Boton>
-        <Boton variante="primario" disabled={guardar.isPending} onClick={() => guardar.mutate()}>Guardar</Boton>
-      </div>
+    </Modal>
+  )
+}
+
+function DetallePorGenerar({ persona_id, persona, onCerrar }: { persona_id: number; persona: string; onCerrar: () => void }) {
+  const lineas = useQuery({
+    queryKey: ['comision_por_generar', persona_id],
+    queryFn: async () => ok(await supabase.from('v_comision_por_generar').select('*').eq('persona_id', persona_id)
+      .order('fecha_emision', { nullsFirst: true })),
+  })
+  const total = (lineas.data ?? []).reduce((s, l) => s + Number(l.comision_usd ?? 0), 0)
+  return (
+    <Modal titulo={`${persona} · por generar`} onCerrar={onCerrar}>
+      <Tabla filas={lineas.data} clave={(l) => l.cuota_id!} vacio="Nada por generar" compacta
+        pie={<span>Total: {usd2(total)}</span>}
+        columnas={[
+          { titulo: 'Cliente y servicio', celda: (l) => `${l.marca ?? l.cliente} · ${l.servicio}` },
+          { titulo: 'Factura', celda: (l) => l.factura ?? 'Sin facturar' },
+          { titulo: 'Emitida', celda: (l) => fecha(l.fecha_emision) },
+          { titulo: 'Comisión', derecha: true, celda: (l) => usd2(l.comision_usd) },
+        ]} />
+      <div className="mt-4 flex justify-end"><Boton onClick={onCerrar}>Cerrar</Boton></div>
     </Modal>
   )
 }
