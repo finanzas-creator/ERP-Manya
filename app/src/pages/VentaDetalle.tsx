@@ -127,7 +127,7 @@ export default function VentaDetalle() {
             <Tabla<Cuota> compacta filas={cuotas.data} clave={(c) => c.id!} columnas={[
               { titulo: 'Cuota', celda: (c) => <>
                 <div>{c.orden}. {c.concepto}</div>
-                <div className="text-xs text-t3">{c.comprobante_id ? (comp(c.comprobante_id)?.serie_numero ?? 'Comanda') : 'Sin comprobante'}</div>
+                <div className="text-xs text-t3">{c.comprobante_id ? (comp(c.comprobante_id)?.serie_numero ?? 'Comanda') : 'Aún sin factura'}</div>
               </> },
               { titulo: 'Vence', celda: (c) => <span className="whitespace-nowrap">{fecha(c.vencimiento)}</span> },
               { titulo: 'Total', derecha: true, celda: (c) => dinero(c.total, c.moneda) },
@@ -136,7 +136,9 @@ export default function VentaDetalle() {
               { titulo: '', celda: (c) => (
                 <div className="flex justify-end gap-1">
                   {puedeEditar('cuota') && <Boton variante="fantasma" onClick={() => setEditar(c)}>Editar</Boton>}
-                  {puedeAgregar('pago') && !c.pagada && <Boton onClick={() => setPagar(c)}>Pagar</Boton>}
+                  {/* una cuota sin factura se factura primero; el cobro se registra contra la factura */}
+                  {!c.comprobante_id && !c.pagada && puedeAgregar('comprobante') && <Boton variante="primario" onClick={() => setEmitirCuotas([c.id!])}>Facturar</Boton>}
+                  {puedeAgregar('pago') && !c.pagada && c.comprobante_id && <Boton onClick={() => setPagar(c)}>Registrar cobro</Boton>}
                 </div>) },
             ]} />
           </Card>
