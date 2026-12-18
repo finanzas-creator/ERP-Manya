@@ -26,3 +26,15 @@ begin
   assert exists (select 1 from v_venta_base where id = v and naturaleza = 'terceros'), 'R-41 la venta es pauta';
   assert not exists (select 1 from v_comision_cuota where venta_id = v), 'R-41 la pauta no comisiona';
 end $$;
+
+-- R-41: una cuota cerrada con nota de crédito registrada como cobro (cuenta de notas de crédito) no comisiona
+do $$
+declare v_cuenta smallint;
+begin
+  assert exists (select 1 from v_comision_cuota where cuota_id = '00000000-0000-0000-0000-0000000000b1'), 'R-41 la cuota comisiona';
+  insert into cuenta_bancaria (nombre, empresa_id, moneda, es_nota_credito) values ('Notas de crédito prueba', 1, 'USD', true)
+  returning id into v_cuenta;
+  insert into pago (cuota_id, cuenta_id, fecha, monto, tc) values ('00000000-0000-0000-0000-0000000000b1', v_cuenta, '2026-01-25', 100, 1);
+  assert not exists (select 1 from v_comision_cuota where cuota_id = '00000000-0000-0000-0000-0000000000b1'),
+    'R-41 lo cerrado con nota de crédito no comisiona';
+end $$;
