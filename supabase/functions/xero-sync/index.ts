@@ -10,6 +10,7 @@ import { acceso, actualizarBancos, adjuntar, procesarAnulaciones, procesarPagos,
 type Acceso = { token: string; tenant: string }
 type Adjunto = { documento: number; xero_id: string; ruta: string; nombre: string; carpeta: string }
 type Doc = { documento: number; ruc: string | null; contacto: string; sin_cuenta: string | null; factura: Record<string, unknown> }
+type Nota = { nota: number; ruc: string | null; contacto: string; factura_xero_id: string | null; total: number; credito: Record<string, unknown> }
 const comillas = (t: string) => t.replace(/"/g, '\\"')
 /** Contacto de Xero del receptor: por RUC (o nombre) en la memoria de la base, luego en Xero; si no existe, se crea. */
 async function contacto(a: Acceso, ruc: string | null, nombre: string) {
@@ -43,7 +44,10 @@ Deno.serve(async (req) => {
   const hayPagos = ((await rpc('xero_pagos_pendientes', { p_limite: 1 })) ?? []) as PagoX[]
   const hayAnulaciones = ((await rpc('xero_anulaciones_pendientes', { p_limite: 1 })) ?? []) as unknown[]
   const hayConstancias = ((await rpc('xero_pago_adjuntos_pendientes', { p_limite: 1 })) ?? []) as unknown[]
-  if (!docs.length && !adjuntos.length && !hayPagos.length && !hayAnulaciones.length && !hayConstancias.length) return responder({ procesados: 0 })
+  const notas = ((await rpc('xero_notas_pendientes', { p_limite: 10 })) ?? []) as Nota[]   // R-90
+  const notasAnular = ((await rpc('xero_notas_por_anular', { p_limite: 10 })) ?? []) as { nota: number; xero_id: string; numero: string }[]
+  if (!docs.length && !adjuntos.length && !hayPagos.length && !hayAnulaciones.length && !hayConstancias.length && !notas.length && !notasAnular.length)
+    return responder({ procesados: 0 })
 
   let a: Acceso
   try { a = await acceso() } catch (e) {
@@ -87,9 +91,49 @@ Deno.serve(async (req) => {
       resultado.push({ documento: x.documento, error_adjunto: (e as Error).message })
     }
   }
+  // R-90: notas de crédito como Credit Note aplicada a su factura; nada se envía dos veces (se busca por número)
+  for (const n of notas) {
+    const numero = String(n.credito.CreditNoteNumber)
+    try {
+      const contactId = await contacto(a, n.ruc, n.contacto)
+      const previa = ((await xero(`CreditNotes?where=${encodeURIComponent(`CreditNoteNumber=="${comillas(numero)}"`)}`, a))
+        .CreditNotes as Record<string, unknown>[] ?? []).find((c) => c.Status !== 'DELETED' && c.Status !== 'VOIDED')
+      const cn = previa ?? ((await xero('CreditNotes', a, 'PUT', { CreditNotes: [{ ...n.credito, Contact: { ContactID: contactId } }] }))
+        .CreditNotes as Record<string, unknown>[])[0]
+      let aplicada = !!(previa && (previa.Allocations as unknown[] | undefined)?.length)
+      let errorAplicar: string | null = null
+      if (!aplicada && n.factura_xero_id && cn.Status === 'AUTHORISED') {
+        try {
+          await xero(`CreditNotes/${cn.CreditNoteID}/Allocations`, a, 'PUT',
+            { Allocations: [{ Invoice: { InvoiceID: n.factura_xero_id }, Amount: Number(cn.Total ?? n.total), Date: n.credito.Date }] })
+          aplicada = true
+        } catch (e) { errorAplicar = (e as Error).message }
+      }
+      await rpc('xero_nota_resultado', { p_nota: n.nota, p_ok: true, p_xero_id: cn.CreditNoteID, p_numero: cn.CreditNoteNumber ?? numero,
+        p_aplicada: aplicada, p_aplicacion_error: errorAplicar, p_error: null })
+      resultado.push({ nota: n.nota, xero: numero, aplicada })
+    } catch (e) {
+      await rpc('xero_nota_resultado', { p_nota: n.nota, p_ok: false, p_xero_id: null, p_numero: null, p_aplicada: null,
+        p_aplicacion_error: null, p_error: (e as Error).message })
+      resultado.push({ nota: n.nota, error: (e as Error).message })
+    }
+  }
+  // R-90: nota anulada en el sistema: se quita su aplicación y se anula en Xero
+  for (const n of notasAnular) {
+    try {
+      const cn = ((await xero(`CreditNotes/${n.xero_id}`, a)).CreditNotes as Record<string, unknown>[])?.[0]
+      for (const al of (cn?.Allocations as { AllocationID?: string }[] | undefined) ?? [])
+        if (al.AllocationID) await xero(`CreditNotes/${n.xero_id}/Allocations/${al.AllocationID}`, a, 'DELETE')
+      if (cn && cn.Status !== 'VOIDED' && cn.Status !== 'DELETED')
+        await xero('CreditNotes', a, 'POST', { CreditNotes: [{ CreditNoteID: n.xero_id, Status: cn.Status === 'AUTHORISED' ? 'VOIDED' : 'DELETED' }] })
+      await rpc('xero_nota_anulada', { p_nota: n.nota, p_ok: true, p_error: null })
+    } catch (e) {
+      await rpc('xero_nota_anulada', { p_nota: n.nota, p_ok: false, p_error: (e as Error).message })
+    }
+  }
   // primero los pagos (Xero no anula un documento con pagos), luego lo anulado en el sistema
   const pagos = await procesarPagos(a)
-  return responder({ procesados: docs.length, resultado, pagos, anulados: await procesarAnulaciones(a) })
+  return responder({ procesados: docs.length + notas.length, resultado, pagos, anulados: await procesarAnulaciones(a) })
 })
 
 /** R-78: cobros y pagos a proveedores como pagos de su factura o bill en Xero, contra su banco. */
