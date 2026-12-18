@@ -183,6 +183,7 @@ export type Database = {
       consultar_ruc: { Args: Record<string, unknown>; Returns: unknown }
       copiar_costos_mes: { Args: Record<string, unknown>; Returns: unknown }
       cuota_empresa_de_su_venta: { Args: Record<string, unknown>; Returns: unknown }
+      detraccion_por_total: { Args: Record<string, unknown>; Returns: unknown }
       detraccion_sugerida: { Args: Record<string, unknown>; Returns: unknown }
       edita_facturado_libre: { Args: Record<string, unknown>; Returns: unknown }
       editar_venta: { Args: Record<string, unknown>; Returns: unknown }

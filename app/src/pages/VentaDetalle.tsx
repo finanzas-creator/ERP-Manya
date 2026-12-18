@@ -25,8 +25,8 @@ export default function VentaDetalle() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [facturarFalta, setFacturarFalta] = useState(params.get('facturar') === '1')
-  const [emitirCuotas, setEmitirCuotas] = useState<string[] | null>(null)
+  // "Facturar lo que falta" (también desde Facturación con ?facturar=1): abre la emisión con lo que falta del contrato
+  const [emitirCuotas, setEmitirCuotas] = useState<string[] | null>(params.get('facturar') === '1' && id ? [`falta:${id}`] : null)
   const [pagar, setPagar] = useState<Cuota | null>(null)
   const [emitir, setEmitir] = useState(false)
   const [anular, setAnular] = useState<Anulacion | null>(null)
@@ -92,7 +92,7 @@ export default function VentaDetalle() {
             <div className="font-semibold">Falta facturar {dinero(v.falta_planificar, v.moneda)} <span className="font-normal">sin IGV</span></div>
             <div className="text-t2">Con IGV son {dinero((v.falta_planificar ?? 0) * (1 + (v.pct_igv ?? 0)), v.moneda)}: es lo que falta cobrar del contrato y aún no tiene factura.</div>
           </div>
-          {puedeAgregar('comprobante') && <Boton variante="primario" onClick={() => setFacturarFalta(true)}>Facturar lo que falta</Boton>}
+          {puedeAgregar('comprobante') && <Boton variante="primario" onClick={() => setEmitirCuotas([`falta:${v.id}`])}>Facturar lo que falta</Boton>}
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-3">
@@ -170,10 +170,8 @@ export default function VentaDetalle() {
         tipo: 'cuota', id: pagar.id!, saldo: pagar.saldo ?? 0, moneda: pagar.moneda ?? 'USD', empresaId: comp(pagar.comprobante_id)?.empresa_id,
         descripcion: `Cuota ${pagar.orden} · ${pagar.concepto}` }} />}
       {emitir && <EmitirComprobante clienteId={v.cliente_id!} preseleccion={porFacturar.map((c) => c.id!)} onCerrar={() => setEmitir(false)} />}
-      {emitirCuotas && <EmitirComprobante clienteId={v.cliente_id!} preseleccion={emitirCuotas} onCerrar={() => setEmitirCuotas(null)} />}
-      {facturarFalta && v.estado_plan === 'falta_planificar' && <FacturarLoQueFalta venta={v}
-        onCerrar={() => { setFacturarFalta(false); if (params.has('facturar')) setParams({}, { replace: true }) }}
-        onListo={(cuota) => { setFacturarFalta(false); setParams({}, { replace: true }); setEmitirCuotas([cuota]) }} />}
+      {emitirCuotas && <EmitirComprobante clienteId={v.cliente_id!} preseleccion={emitirCuotas}
+        onCerrar={() => { setEmitirCuotas(null); if (params.has('facturar')) setParams({}, { replace: true }) }} />}
       {editar && <CuotaModal ventaId={v.id!} cuota={editar === 'nueva' ? null : editar} faltaPlanificar={v.falta_planificar ?? 0}
         moneda={v.moneda ?? 'USD'} onCerrar={() => setEditar(null)}
         onAnular={(c) => { setEditar(null); setAnular({ tabla: 'cuota', id: c.id!, titulo: `Anular cuota ${c.orden}` }) }} />}
@@ -181,44 +179,6 @@ export default function VentaDetalle() {
       {nuevoCosto && <CostoModal ventaId={v.id!} terceros={v.naturaleza === 'terceros'} moneda={v.moneda ?? 'USD'} onCerrar={() => setNuevoCosto(false)} />}
       {anular && <AnularModal {...anular} onCerrar={() => setAnular(null)} />}
     </>
-  )
-}
-
-/** Lo que falta facturar del contrato pasa al plan como una cuota y se abre la emisión con ella (R-10, R-24). */
-function FacturarLoQueFalta({ venta, onCerrar, onListo }:
-  { venta: Fila<'v_venta'>; onCerrar: () => void; onListo: (cuota: string) => void }) {
-  const qc = useQueryClient()
-  const falta = venta.falta_planificar ?? 0
-  const [concepto, setConcepto] = useState('Saldo del contrato')
-  const [monto, setMonto] = useState(falta.toFixed(2))
-  const crear = useMutation({
-    mutationFn: async () => {
-      const m = Number(monto)
-      if (!(m > 0)) throw new Error('El monto debe ser mayor que cero')
-      if (m > falta + 0.005) throw new Error(`No puede ser más de lo que falta facturar (${dinero(falta, venta.moneda)})`)
-      return ok(await supabase.rpc('agregar_cuota', { p_venta: venta.id!, p_concepto: concepto, p_monto: m })) as unknown as string
-    },
-    onSuccess: (cuota) => { qc.invalidateQueries(); onListo(cuota) },
-  })
-  const m = Number(monto) || 0
-  return (
-    <Modal titulo="Facturar lo que falta" onCerrar={onCerrar}>
-      <p className="mb-3 text-sm text-t2">
-        Del contrato de {dinero(venta.monto_neto, venta.moneda)} falta facturar <b>{dinero(falta, venta.moneda)}</b> sin IGV.
-        Puedes facturarlo todo o solo una parte; el resto queda pendiente.
-      </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Campo label="Monto a facturar (sin IGV)" ayuda={`Con IGV: ${dinero(m * (1 + (venta.pct_igv ?? 0)), venta.moneda)}`}>
-          <Input type="number" step="0.01" value={monto} onChange={(e) => setMonto(e.target.value)} autoFocus />
-        </Campo>
-        <Campo label="Concepto"><Input value={concepto} onChange={(e) => setConcepto(e.target.value)} /></Campo>
-      </div>
-      <div className="mt-3"><MensajeError error={crear.error} /></div>
-      <div className="mt-4 flex justify-end gap-2">
-        <Boton onClick={onCerrar}>Cancelar</Boton>
-        <Boton variante="primario" disabled={crear.isPending} onClick={() => crear.mutate()}>Continuar a emitir la factura</Boton>
-      </div>
-    </Modal>
   )
 }
 

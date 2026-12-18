@@ -41,11 +41,23 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const [montos, setMontos] = useState<Record<string, string>>({})
   const [xml, setXml] = useState<File | null>(null)
 
-  const cuotas = useQuery({
+  const cuotasPlan = useQuery({
     queryKey: ['por-facturar', clienteId],
     queryFn: async () => ok(await supabase.from('v_cuota').select('id, venta_id, orden, concepto, servicio, marca, monto_neto, total, moneda, fecha_contrato')
       .eq('cliente_id', clienteId).is('comprobante_id', null).eq('pagada', false).order('fecha_contrato').order('venta_id').order('orden')),
   })
+  // R-10, R-85: lo que falta facturar de cada contrato del cliente (aún sin cuota) también se puede incluir; al emitir
+  // se crea su cuota por el monto elegido. Su id en la lista es "falta:<venta>".
+  const faltas = useQuery({
+    queryKey: ['falta-facturar', clienteId],
+    queryFn: async () => ok(await supabase.from('v_venta').select('id, servicio, marca, moneda, fecha_contrato, falta_planificar, pct_igv')
+      .eq('cliente_id', clienteId).eq('estado_plan', 'falta_planificar').gt('falta_planificar', 0).order('fecha_contrato')),
+  })
+  const cuotas = { data: [...(cuotasPlan.data ?? []), ...(faltas.data ?? []).map((v) => ({
+    id: `falta:${v.id}`, venta_id: v.id, orden: null, concepto: 'Falta facturar del contrato', servicio: v.servicio, marca: v.marca,
+    monto_neto: v.falta_planificar, total: (v.falta_planificar ?? 0) * (1 + (v.pct_igv ?? 0)), moneda: v.moneda, fecha_contrato: v.fecha_contrato,
+  }))] }
+  const esFalta = (id: string) => id.startsWith('falta:')
 
   // R-39: series de la empresa elegida; se propone el siguiente número de la primera
   const series = useQuery({
@@ -67,12 +79,6 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const [descripciones, setDescripciones] = useState<Record<string, string>>({})
   const [resultado, setResultado] = useState<{ serie_numero: string; enlace?: string; aceptada_por_sunat?: boolean; sunat?: string | null; pdf?: boolean } | null>(null)
 
-  useEffect(() => {   // detracción sugerida por la regla R-22; editable
-    if (!elegidas.length) { setDetraccion(null); return }
-    supabase.rpc('detraccion_sugerida', { p_tipo: tipo, p_cuotas: elegidas, p_fecha: emision })
-      .then((r) => { setDetraccion(Number(r.data ?? 0)); setDetraccionSugerida(Number(r.data ?? 0)) })
-  }, [elegidas, tipo, emision])
-
   const sel = cuotas.data?.filter((c) => elegidas.includes(c.id!)) ?? []
   // R-40: la venta lleva su empresa; el comprobante se emite por esa misma (viene ya elegida)
   const ventasSel = [...new Set(sel.map((c) => c.venta_id!))].sort()
@@ -91,6 +97,12 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
   const totalDe = (c: { id: string | null; monto_neto: number | null; total: number | null }) =>
     c.monto_neto ? (c.total ?? 0) * aFacturar(c) / c.monto_neto : 0
   const total = sel.reduce((s, c) => s + totalDe(c), 0)
+  const conIgv = sel.some((c) => (c.total ?? 0) > (c.monto_neto ?? 0) + 0.005)
+  useEffect(() => {   // detracción sugerida por la regla R-22 (por el total que se factura); editable
+    if (!sel.length) { setDetraccion(null); return }
+    supabase.rpc('detraccion_por_total', { p_tipo: tipo as 'factura', p_total: total, p_moneda: moneda as 'USD', p_con_igv: conIgv, p_fecha: emision })
+      .then((r) => { setDetraccion(Number(r.data ?? 0)); setDetraccionSugerida(Number(r.data ?? 0)) })
+  }, [elegidas.join(), tipo, emision, total.toFixed(2)]) // eslint-disable-line react-hooks/exhaustive-deps
   // R-87 (e): avisos que no bloquean
   const normal = serie.trim().toUpperCase().replace(/\s/g, '').replace(/^([A-Z0-9]{4})-0*(\d+)$/, '$1-$2')
   const formaOk = /^[A-Z0-9]{4}-[1-9]\d{0,7}$/.test(normal)
@@ -120,16 +132,26 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
       for (const c of sel) {
         const m = aFacturar(c)
         if (!(m > 0)) throw new Error(`Escribe un monto mayor que cero para "${c.concepto}"`)
-        if (m > (c.monto_neto ?? 0) + 0.005) throw new Error(`"${c.concepto}": no se puede facturar más que la cuota (R-85)`)
+        if (m > (c.monto_neto ?? 0) + 0.005) throw new Error(`"${c.servicio}": no se puede facturar más que ${esFalta(c.id!) ? 'lo que falta del contrato' : 'la cuota'} (R-85)`)
       }
-      const montosEnviar = elegidas.map((qid) => { const c = sel.find((x) => x.id === qid); const m = c ? aFacturar(c) : null
-        return c && m != null && Math.abs(m - (c.monto_neto ?? 0)) > 0.005 ? m : null })
       if (porNubefact && !revisar) { setRevisar(true); return }   // R-87: primero el resumen
+      // R-10: lo que falta facturar de un contrato pasa al plan como una cuota por el monto elegido
+      const ids: string[] = []
+      for (const qid of elegidas) {
+        const c = sel.find((x) => x.id === qid)
+        if (!c) continue
+        if (!esFalta(qid)) { ids.push(qid); continue }
+        const nueva = ok(await supabase.rpc('agregar_cuota', { p_venta: c.venta_id!, p_concepto: 'Saldo del contrato', p_monto: aFacturar(c) })) as unknown as string
+        ids.push(nueva)
+        setElegidas((e) => e.map((x) => (x === qid ? nueva : x)))   // si algo falla después, no se vuelve a crear
+      }
+      const montosEnviar = ids.map((qid) => { const c = sel.find((x) => x.id === qid); const m = c ? aFacturar(c) : null
+        return c && m != null && Math.abs(m - (c.monto_neto ?? 0)) > 0.005 ? m : null })
       if (porNubefact) {   // R-86
         if (DEV_AUTH) throw new Error('En el entorno local no hay conexión con Nubefact.')
         if (!razon) throw new Error('Elige la razón social a la que se emite (R-24)')
         const { data, error } = await supabase.functions.invoke('nubefact', { body: {
-          accion: 'emitir', empresa: Number(empresa), tipo, serie: elec!.serie, cuotas: elegidas, montos: montosEnviar,
+          accion: 'emitir', empresa: Number(empresa), tipo, serie: elec!.serie, cuotas: ids, montos: montosEnviar,
           descripciones: elegidas.map((qid) => descripciones[qid]?.trim() || null), fecha_limite: limite || null,
           pct_detraccion: detraccion, razon_social: razon } })
         if (error) {
@@ -145,7 +167,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
       }
       const id = ok(await supabase.rpc('emitir_comprobante_montos', {
         p_empresa: Number(empresa), p_tipo: tipo as 'factura', p_serie_numero: serie, p_fecha_emision: emision,
-        p_cuotas: elegidas, p_fecha_limite: limite || undefined, p_pct_detraccion: detraccion ?? undefined,
+        p_cuotas: ids, p_fecha_limite: limite || undefined, p_pct_detraccion: detraccion ?? undefined,
         p_razon_social: razon || undefined,
         // vacío o igual a la cuota = toda la cuota; menor = se divide y el saldo queda por facturar (R-85)
         p_montos: montosEnviar as unknown as number[],
@@ -166,7 +188,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
       }
     },
     onSuccess: () => { qc.invalidateQueries(); if (!porNubefact) onCerrar() },
-    onError: () => setRevisar(false),
+    onError: () => { setRevisar(false); qc.invalidateQueries() },   // si ya se crearon cuotas, la lista las muestra
   })
 
   if (resultado) return (
@@ -270,7 +292,7 @@ export function EmitirComprobante({ clienteId, preseleccion, onCerrar }:
                 <span>Monto a facturar (sin IGV)</span>
                 <Input type="number" step="0.01" min="0" className="w-32 py-1" aria-label={`Monto a facturar de ${c.concepto}`}
                   value={montos[c.id!] ?? String(c.monto_neto ?? '')} onChange={(e) => setMontos({ ...montos, [c.id!]: e.target.value })} />
-                <span className="text-t3">de {dinero(c.monto_neto, c.moneda)}</span>
+                <span className="text-t3">de {dinero(c.monto_neto, c.moneda)}{esFalta(c.id!) ? ' que falta del contrato' : ''}</span>
                 {parcial && aFacturar(c) < (c.monto_neto ?? 0) && aFacturar(c) > 0 &&
                   <span className="text-warning">queda {dinero((c.monto_neto ?? 0) - aFacturar(c), c.moneda)} por facturar</span>}
                 {aFacturar(c) > (c.monto_neto ?? 0) + 0.005 && <span className="text-critical">más que la cuota</span>}
