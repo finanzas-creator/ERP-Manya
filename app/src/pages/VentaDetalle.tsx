@@ -168,7 +168,10 @@ export default function VentaDetalle() {
         </div>
       </div>
 
-      {pagar && <PagoModal onCerrar={() => setPagar(null)} objetivo={{
+      {/* R-32, R-43: el cobro es de la factura completa (un depósito) y se reparte entre sus servicios según su saldo */}
+      {pagar && <PagoModal onCerrar={() => setPagar(null)} objetivo={pagar.comprobante_id && comp(pagar.comprobante_id) ? {
+        tipo: 'comprobante', id: pagar.comprobante_id, saldo: comp(pagar.comprobante_id)!.saldo ?? 0, moneda: comp(pagar.comprobante_id)!.moneda ?? 'USD',
+        empresaId: comp(pagar.comprobante_id)!.empresa_id, descripcion: `Factura ${comp(pagar.comprobante_id)!.serie_numero ?? ''} (todos sus servicios)` } : {
         tipo: 'cuota', id: pagar.id!, saldo: pagar.saldo ?? 0, moneda: pagar.moneda ?? 'USD', empresaId: comp(pagar.comprobante_id)?.empresa_id,
         descripcion: `Cuota ${pagar.orden} · ${pagar.concepto}` }} />}
       {emitir && <EmitirComprobante clienteId={v.cliente_id!} preseleccion={porFacturar.map((c) => c.id!)} onCerrar={() => setEmitir(false)} />}
