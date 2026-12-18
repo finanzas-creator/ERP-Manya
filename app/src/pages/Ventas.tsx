@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ok, patronBusqueda, supabase, todasLasFilas } from '../lib/supabase'
@@ -16,10 +16,15 @@ const COLS = 'id, codigo, fecha_contrato, cliente, marca, servicio, categoria, m
 export default function Ventas() {
   const { puedeAgregar } = useOrigenSheet()
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const [periodo, setPeriodo] = useState(params.get('mes') ?? mesActual())
-  const [texto, setTexto] = useState('')
-  const [estado, setEstado] = useState('')
+  // La búsqueda y los filtros viven en la dirección: al volver de una venta se ve la misma lista.
+  const [params, setParams] = useSearchParams()
+  const periodo = params.get('mes') ?? mesActual()
+  const texto = params.get('q') ?? ''
+  const estado = params.get('estado') ?? ''
+  const fijar = (k: string, v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n }, { replace: true })
+  const setPeriodo = (v: string) => fijar('mes', v)
+  const setTexto = (v: string) => fijar('q', v)
+  const setEstado = (v: string) => fijar('estado', v)
   // Con texto, la búsqueda recorre toda la historia, no solo el periodo elegido.
   const busqueda = useBusqueda(texto)
   const rango = busqueda ? null : rangoPeriodo(periodo)
@@ -59,7 +64,7 @@ export default function Ventas() {
           <option value="vencida">Vencidas</option>
           <option value="por_cobrar">Por cobrar</option>
           <option value="pagada">Pagadas</option>
-          <option value="falta_planificar">Falta planificar</option>
+          <option value="falta_planificar">Falta facturar</option>
           <option value="sin_plan">Sin plan de pagos</option>
         </Select>
       </div>
@@ -72,7 +77,7 @@ export default function Ventas() {
           { titulo: 'Cliente', celda: (v) => <><div className="font-medium">{v.marca ?? v.cliente}</div><div className="text-xs text-t3">{v.cliente}</div></> },
           { titulo: 'Servicio', celda: (v) => <><div>{v.servicio}</div><div className="text-xs text-t3">{v.categoria}{v.naturaleza === 'terceros' ? ' · terceros' : ''}</div></> },
           { titulo: 'Monto neto', derecha: true, celda: (v) => dinero(v.monto_neto, v.moneda) },
-          { titulo: 'Saldo', derecha: true, celda: (v) => dinero(v.saldo, v.moneda) },
+          { titulo: 'Por cobrar', derecha: true, celda: (v) => dinero(v.saldo, v.moneda) },
           { titulo: 'Plan', celda: (v) => <Estado valor={v.estado_plan} /> },
           { titulo: 'Cobro', celda: (v) => <Estado valor={v.estado_cobro} /> },
         ]} />

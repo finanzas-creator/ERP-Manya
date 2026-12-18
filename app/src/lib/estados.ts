@@ -10,7 +10,7 @@ export const ESTADOS: Record<string, { label: string; tono: Tono }> = {
   sin_plan: { label: 'Sin plan de pagos', tono: 'critical' },
   // plan de pagos (R-10)
   cuadra: { label: 'Plan completo', tono: 'good' },
-  falta_planificar: { label: 'Falta planificar', tono: 'warning' },
+  falta_planificar: { label: 'Falta facturar', tono: 'warning' },
   sobre_planificado: { label: 'Plan excede venta', tono: 'critical' },
   // servicio contratado (R-52)
   activo: { label: 'Activo', tono: 'good' },

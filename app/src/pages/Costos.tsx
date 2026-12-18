@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ok, supabase } from '../lib/supabase'
@@ -22,8 +23,10 @@ const tooltip = { background: 'var(--surface-1)', border: '1px solid var(--line)
 
 /** Costos de la agencia por mes: planilla, herramientas y comisiones pagadas (R-60, R-42). */
 export default function Costos() {
-  const [pestana, setPestana] = useState<Pestana>('planilla')
-  const [elegido, setElegido] = useState<string | null>(null)
+  // Una notificación puede abrir directo una pestaña y un mes (?pestana=comisiones&mes=2026-10-01)
+  const [params] = useSearchParams()
+  const [pestana, setPestana] = useState<Pestana>((params.get('pestana') as Pestana) ?? 'planilla')
+  const [elegido, setElegido] = useState<string | null>(params.get('mes'))
   const meses = useQuery({
     queryKey: ['costos_mes'],
     queryFn: async () => ok(await supabase.from('v_costos_mes').select('*').order('periodo')),

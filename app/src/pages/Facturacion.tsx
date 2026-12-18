@@ -104,7 +104,7 @@ export default function Facturacion() {
 
 /** R-75: contratos cuyo plan de pagos no cuadra con el contrato (sin plan, le falta o se pasa). Sin plan una venta no
  *  aparece en "Por facturar", no se puede facturar desde el sistema ni entra en la liquidez: se genera desde la venta. */
-const ESTADO_PLAN: Record<string, string> = { sin_plan: 'Sin plan de pagos', falta_planificar: 'Le falta planificar', sobre_planificado: 'Planificado de más' }
+const ESTADO_PLAN: Record<string, string> = { sin_plan: 'Sin plan de pagos', falta_planificar: 'Falta facturar una parte', sobre_planificado: 'Planificado de más' }
 // Coincide con el texto buscado (sin tildes ni mayúsculas) en cliente, servicio o código
 const sinTildes = (t: string | null | undefined) => (t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const coincide = (busqueda: string, ...campos: (string | null | undefined)[]) =>
@@ -125,7 +125,7 @@ function PlanPorRevisar({ busqueda }: { busqueda: string }) {
   // R-75: la alerta queda arriba con su cantidad; la lista se abre al pedirla (o sola si se está buscando)
   const ver = abierto || !!busqueda.trim()
   return (
-    <Card className="mb-4" titulo={<span className="text-critical">Contratos con el plan de pagos por revisar: {filas.length}</span>}
+    <Card className="mb-4" titulo={<span className="text-critical">Contratos con una parte por facturar o sin plan de pagos: {filas.length}</span>}
       accion={!busqueda.trim() && <Boton onClick={() => setAbierto(!abierto)}>{abierto ? 'Ocultar' : 'Ver lista'}</Boton>}>
       {ver && <Tabla filas={filas} clave={(v) => v.id!} compacta columnas={[
         { titulo: 'Cliente', celda: (v) => <Link className="hover:underline" to={`/ventas/${v.id}`}>{v.cliente}</Link> },
@@ -134,8 +134,9 @@ function PlanPorRevisar({ busqueda }: { busqueda: string }) {
           <div className="text-xs text-t3">{d > 0 ? `hace ${d} días` : d === 0 ? 'hoy' : `en ${-d} días`}</div></> } },
         { titulo: 'Qué falta', celda: (v) => <span className={v.estado_plan === 'sin_plan' ? 'text-critical' : 'text-warning'}>{ESTADO_PLAN[v.estado_plan!]}</span> },
         { titulo: 'Neto del contrato', derecha: true, celda: (v) => <MontoDoble v={v.monto_neto} moneda={v.moneda} /> },
-        { titulo: 'Por planificar', derecha: true, celda: (v) => <MontoDoble v={v.falta_planificar} moneda={v.moneda} /> },
-        { titulo: '', celda: (v) => <Link to={`/ventas/${v.id}`}><Boton>{lector ? 'Ver venta' : v.estado_plan === 'sin_plan' ? 'Generar plan' : 'Revisar plan'}</Boton></Link> },
+        { titulo: 'Por facturar (sin IGV)', derecha: true, celda: (v) => <MontoDoble v={v.falta_planificar} moneda={v.moneda} /> },
+        { titulo: '', celda: (v) => <Link to={`/ventas/${v.id}${!lector && v.estado_plan === 'falta_planificar' ? '?facturar=1' : ''}`}><Boton variante={!lector && v.estado_plan === 'falta_planificar' ? 'primario' : 'normal'}>
+            {lector ? 'Ver venta' : v.estado_plan === 'sin_plan' ? 'Generar plan' : v.estado_plan === 'falta_planificar' ? 'Facturar lo que falta' : 'Revisar plan'}</Boton></Link> },
       ]} />}
     </Card>
   )

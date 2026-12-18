@@ -21,6 +21,7 @@ const P: Record<string, string> = {
   mas: 'M12 5v14M5 12h14',
   izquierda: 'M15 18l-6-6 6-6',
   derecha: 'M9 18l6-6-6-6',
+  campana: 'M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0',
 }
 
 export type NombreIcono = keyof typeof P

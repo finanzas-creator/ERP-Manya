@@ -9,7 +9,7 @@ import { Boton } from './components/ui'
 import { Icono, type NombreIcono } from './components/iconos'
 import Login from './pages/Login'
 import CrearClave from './pages/CrearClave'
-import { AlertasSistema } from './components/AlertasSistema'
+import { Notificaciones } from './components/AlertasSistema'
 
 // Cada pantalla se descarga al abrirla: la primera carga es más liviana.
 const Resumen = lazy(() => import('./pages/Resumen'))
@@ -69,6 +69,7 @@ export default function App() {
   if (debeCrearClave) return <CrearClave />
   const opera = puedeVer(usuario.rol)   // R-80: el Lector ve lo mismo; los botones de registro se ocultan
   const admin = usuario.rol === 'admin'
+  const avisos = usuario.rol === 'admin' || usuario.rol === 'tesoreria'   // R-89
   const permitido = (a: Acceso) => a === 'todos' || (a === 'opera' && opera) || (a === 'admin' && admin)
 
   return (
@@ -76,10 +77,11 @@ export default function App() {
       <aside className={`${menu ? 'block' : 'hidden'} border-b border-line bg-s1 md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:border-r md:border-b-0`}>
         <div className="flex items-center gap-2.5 px-4 py-4">
           <div className="grid size-8 place-items-center rounded-lg bg-accent text-sm font-bold text-accent-ink">M</div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold">Manya ERP</div>
             <div className="truncate text-xs text-t3">{usuario.nombre ?? usuario.email}</div>
           </div>
+          {avisos && <div className="hidden md:block"><Notificaciones /></div>}
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-4">
           {NAV.map((g) => {
@@ -111,9 +113,9 @@ export default function App() {
         <div className="flex items-center gap-2 border-b border-line bg-s1 px-4 py-2 md:hidden">
           <Boton variante="fantasma" onClick={() => setMenu(!menu)} aria-label="Menú"><Icono nombre="menu" /></Boton>
           <span className="text-sm font-semibold">Manya ERP</span>
+          {avisos && <div className="ml-auto"><Notificaciones alinear="derecha" /></div>}
         </div>
         <main className="mx-auto max-w-7xl px-4 py-6">
-          {(usuario.rol === 'admin' || usuario.rol === 'tesoreria') && <AlertasSistema />}
           <Suspense fallback={<div className="py-8 text-sm text-t3">Cargando…</div>}>
             <Routes>
               <Route path="/" element={<Resumen />} />
