@@ -15,3 +15,14 @@ begin
   select v, 'proveedor', vb.fecha_contrato, 'USD', vb.monto_neto_usd * 2, 'tercero R-41 b' from v_venta_base vb where vb.id = v;
   assert (select min(base_usd) from v_comision_cuota where venta_id = v) = 0, 'R-41 base nunca negativa';
 end $$;
+
+-- R-41: la pauta de clientes (naturaleza terceros) no comisiona aunque su venta tenga % de partner
+do $$
+declare v uuid;
+begin
+  v := '00000000-0000-0000-0000-0000000000a3';   -- pauta del fixture
+  update venta set partner_id = 1, pct_comision = 0.05 where id = v;
+  insert into cuota (venta_id, orden, concepto, monto_neto, fecha_limite) values (v, 1, 'Pauta', 500, '2026-01-20');
+  assert exists (select 1 from v_venta_base where id = v and naturaleza = 'terceros'), 'R-41 la venta es pauta';
+  assert not exists (select 1 from v_comision_cuota where venta_id = v), 'R-41 la pauta no comisiona';
+end $$;
