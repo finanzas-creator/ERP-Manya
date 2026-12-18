@@ -48,6 +48,18 @@ begin
   perform xero_documento_resultado((select id from xero_documento where comprobante_id = c1), true, 'x-1', 'E001-9001', 'AUTHORISED', null);
   assert not exists (select 1 from jsonb_array_elements(xero_facturas_pendientes()) f
                      where (f->>'documento')::bigint = (select id from xero_documento where comprobante_id = c1)), 'R-74 nada se envía dos veces';
+
+  -- anulada y registrada de nuevo con el mismo número: en Xero va como E001-9001-1, con la referencia legal
+  q := (select id from cuota where comprobante_id = c1 limit 1);
+  update comprobante set creado_en = now() - interval '1 hour' where id = c1;
+  perform anular('comprobante', c1, 'registrada incompleta');
+  insert into comprobante (empresa_id, tipo, serie_numero, fecha_emision) values
+    ((select id from empresa where nombre = 'Templates'), 'factura', 'E001-9001', '2026-12-08') returning id into c2;
+  update cuota set comprobante_id = c2 where id = q;
+  select f into p from jsonb_array_elements(xero_facturas_pendientes(100000)) f where (f->>'documento')::bigint =
+    (select id from xero_documento where comprobante_id = c2);
+  assert p #>> '{factura,InvoiceNumber}' = 'E001-9001-1', format('R-74 versión en Xero: %s', p #>> '{factura,InvoiceNumber}');
+  assert p #>> '{factura,Reference}' = 'E001-9001', 'R-74 la referencia es el número legal';
 end $$;
 
 -- Templates y Manya Media en la misma organización: Manya Media se envía con el prefijo "MM "

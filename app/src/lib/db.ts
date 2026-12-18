@@ -151,6 +151,7 @@ export type Database = {
       adjuntar_constancia_pago_recibido: { Args: Record<string, unknown>; Returns: unknown }
       agregar_cuota: { Args: Record<string, unknown>; Returns: unknown }
       alertas_gerencia: { Args: Record<string, unknown>; Returns: unknown }
+      alertas_sistema: { Args: Record<string, unknown>; Returns: unknown }
       anular: { Args: Record<string, unknown>; Returns: unknown }
       anular_operacion: { Args: Record<string, unknown>; Returns: unknown }
       app_rol: { Args: Record<string, unknown>; Returns: unknown }

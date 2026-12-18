@@ -9,6 +9,7 @@ import { Boton } from './components/ui'
 import { Icono, type NombreIcono } from './components/iconos'
 import Login from './pages/Login'
 import CrearClave from './pages/CrearClave'
+import { AlertasSistema } from './components/AlertasSistema'
 
 // Cada pantalla se descarga al abrirla: la primera carga es más liviana.
 const Resumen = lazy(() => import('./pages/Resumen'))
@@ -112,6 +113,7 @@ export default function App() {
           <span className="text-sm font-semibold">Manya ERP</span>
         </div>
         <main className="mx-auto max-w-7xl px-4 py-6">
+          {(usuario.rol === 'admin' || usuario.rol === 'tesoreria') && <AlertasSistema />}
           <Suspense fallback={<div className="py-8 text-sm text-t3">Cargando…</div>}>
             <Routes>
               <Route path="/" element={<Resumen />} />
